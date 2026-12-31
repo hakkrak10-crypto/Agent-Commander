@@ -1,16 +1,16 @@
-# AI COMMANDER - v0.5
+# AI COMMANDER - v0.12
 
-Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib) : aucune dependance.
+Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib), avec une seule dependance externe : pypdf (lecture PDF).
 
 ## Installation (Linux)
 
-    cd AI_COMMANDER
+    cd Agent-Commander
     uv sync                      # ou : python3 -m venv .venv && . .venv/bin/activate
     cp .env.example .env         # puis remplis les cles necessaires (Anthropic ou Gemini)
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 138 tests
+    uv run python -m unittest discover -s tests -t . -v      # 190 tests
     uv run commander demo                                    # chaine complete sans cle API
 
 ## Cycle d'utilisation (mode assiste, par defaut)

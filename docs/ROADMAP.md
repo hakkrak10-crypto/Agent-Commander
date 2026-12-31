@@ -1,4 +1,4 @@
-# Ce qui reste a faire (apres la v0.5)
+# Ce qui reste a faire (apres la v0.12)
 
 1. Test reel avec une cle Anthropic : `commander plan`, un producteur `llm`, comparaison avec Gemini (`commander resources`).
 2. Provoquer un vrai echec avec un vrai producteur (critere impossible) pour tester `correct` et `autopilot`.

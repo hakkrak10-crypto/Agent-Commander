@@ -1,4 +1,4 @@
-# Correspondance specification / prompt de consolidation -> code (v0.5)
+# Correspondance specification / prompt de consolidation -> code (v0.12)
 
 | Besoin | Code |
 |--------|------|

@@ -3,7 +3,7 @@
 ## Lancer (une commande)
 
 ```bash
-cd AI_COMMANDER
+cd Agent-Commander
 PYTHONPATH=src python3 -m ai_commander.interfaces.server
 # puis ouvrir http://127.0.0.1:8765/
 ```
