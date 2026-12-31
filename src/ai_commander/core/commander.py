@@ -1,0 +1,237 @@
+"""Facade du CORE : applique les regles (dependances, autorisations, budget, arret) et tient le journal."""
+from ai_commander.core.errors import (  # noqa: F401  (re-exportes pour les autres modules et les tests)
+    BudgetExceeded, CommanderError, DependencyError, MissionLimitError, PermissionDenied,
+    PlanError, ProducerError, SandboxError, StopActive,
+)
+from ai_commander.core.models import (
+    AuthDecision, Authorization, MissionStatus, Project, StandingGrant, Task, TaskStatus, ValidationStatus,
+)
+from ai_commander.memory.memory_service import MemoryService
+from ai_commander.memory.project_store import ProjectStore
+
+MODES = ("assiste", "autorise")
+
+
+class Commander:
+    def __init__(self, store: ProjectStore):
+        self.store = store
+        self.memory = MemoryService(store)
+
+    # ---- projets
+    def create_project(self, name: str, description: str = "") -> Project:
+        project_id = self.store.create_project(name, description)
+        self.store.log_event(project_id, "projet_cree", name)
+        return self._project(project_id)
+
+    def _project(self, project_id: int) -> Project:
+        project = self.store.get_project(project_id)
+        if project is None:
+            raise ValueError(f"Projet {project_id} introuvable")
+        return project
+
+    def add_objective(self, project_id: int, text: str) -> None:
+        self._project(project_id)
+        self.store.add_objective(project_id, text)
+        self.store.log_event(project_id, "objectif_ajoute", text)
+
+    def add_constraint(self, project_id: int, text: str) -> None:
+        self._project(project_id)
+        self.store.add_constraint(project_id, text)
+        self.store.log_event(project_id, "contrainte_ajoutee", text)
+
+    def record_decision(self, project_id: int, text: str) -> None:
+        """Trace une decision et sa justification (principe P10)."""
+        self._project(project_id)
+        self.store.log_event(project_id, "decision", text)
+        self.memory.remember("projet", text, project_id, kind="decision", source="decision utilisateur",
+                             reliability="verifie")
+
+    # ---- budget
+    def set_budget(self, project_id: int, amount: float | None) -> None:
+        self._project(project_id)
+        if amount is not None and amount < 0:
+            raise ValueError("Le budget ne peut pas etre negatif")
+        self.store.set_budget(project_id, amount)
+        self.store.log_event(project_id, "budget_defini", "aucun" if amount is None else str(amount))
+
+    def total_spent(self, project_id: int) -> float:
+        return self.store.total_spent(project_id)
+
+    # ---- arret d'urgence (spec 8.4)
+    def set_stopped(self, stopped: bool) -> None:
+        self.store.set_setting("emergency_stop", "1" if stopped else "0")
+        self.store.log_event(None, "arret_urgence" if stopped else "reprise", "")
+
+    def is_stopped(self) -> bool:
+        return self.store.get_setting("emergency_stop", "0") == "1"
+
+    def ensure_running(self) -> None:
+        if self.is_stopped():
+            raise StopActive("Arret d'urgence actif : lance « commander resume » pour reprendre")
+
+    # ---- taches
+    def add_task(self, project_id: int, title: str, criteria: str = "", depends_on: list[int] | None = None) -> Task:
+        self._project(project_id)
+        depends_on = list(depends_on or [])
+        for dep in depends_on:
+            dep_task = self.store.get_task(dep)
+            if dep_task is None or dep_task.project_id != project_id:
+                raise ValueError(f"Dependance invalide : la tache {dep} n'existe pas dans ce projet")
+        task_id = self.store.add_task(project_id, title, criteria, depends_on)
+        self.store.log_event(project_id, "tache_creee", f"#{task_id} {title}")
+        return self._task(task_id)
+
+    def _task(self, task_id: int) -> Task:
+        task = self.store.get_task(task_id)
+        if task is None:
+            raise ValueError(f"Tache {task_id} introuvable")
+        return task
+
+    def unmet_dependencies(self, task: Task) -> list[int]:
+        return [d for d in task.depends_on if self._task(d).status != TaskStatus.VALIDEE]
+
+    def set_task_status(self, task_id: int, new_status: TaskStatus) -> Task:
+        task = self._task(task_id)
+        if new_status == TaskStatus.PRETE:
+            missing = self.unmet_dependencies(task)
+            if missing:
+                raise DependencyError(f"Tache {task_id} bloquee : prerequis non valides {missing}")
+        self.store.set_task_status(task_id, new_status)
+        self.store.log_event(task.project_id, "tache_statut", f"#{task_id} {task.status.value} -> {new_status.value}")
+        return self._task(task_id)
+
+    def ready_tasks(self, project_id: int) -> list[Task]:
+        """Taches a preparer dont tous les prerequis sont valides."""
+        return [
+            t for t in self.store.list_tasks(project_id)
+            if t.status == TaskStatus.A_PREPARER and not self.unmet_dependencies(t)
+        ]
+
+    def validate_task(self, task_id: int, force: bool = False) -> Task:
+        """Validation par l'utilisateur (decideur final, principe P1)."""
+        task = self._task(task_id)
+        if task.status != TaskStatus.A_VERIFIER and not force:
+            raise ValueError(
+                f"La tache #{task_id} doit etre « a_verifier » (etat : {task.status.value}). "
+                "Utilise --force pour valider malgre tout."
+            )
+        mission = self.store.latest_mission_for_task(task_id)
+        if mission is not None:
+            self.store.update_mission(mission.id, status=MissionStatus.VALIDEE)
+            deliverable = self.store.latest_deliverable(mission.id)
+            if deliverable is not None:
+                self.store.add_evaluation(
+                    deliverable.id, ValidationStatus.VALIDE_UTILISATEUR,
+                    {"synthese": "Valide par l'utilisateur" + (" (force)" if force else "")},
+                )
+        self.store.log_event(task.project_id, "validation_utilisateur", f"#{task_id} {task.title}")
+        if mission is not None:
+            self.memory.learn_from_mission(mission.id)
+        return self.set_task_status(task_id, TaskStatus.VALIDEE)
+
+    # ---- autorisations (refus par defaut)
+    def request_authorization(self, project_id: int, action: str) -> Authorization:
+        self._project(project_id)
+        auth_id = self.store.add_authorization(project_id, action)
+        self.store.log_event(project_id, "autorisation_demandee", action)
+        return self.store.get_authorization(auth_id)
+
+    def decide_authorization(self, auth_id: int, approve: bool) -> Authorization:
+        auth = self.store.get_authorization(auth_id)
+        if auth is None:
+            raise ValueError(f"Autorisation {auth_id} introuvable")
+        if auth.decision != AuthDecision.EN_ATTENTE:
+            raise ValueError(f"Autorisation {auth_id} deja decidee ({auth.decision.value})")
+        decision = AuthDecision.APPROUVEE if approve else AuthDecision.REFUSEE
+        self.store.set_authorization_decision(auth_id, decision)
+        self.store.log_event(auth.project_id, "autorisation_" + decision.value, auth.action)
+        return self.store.get_authorization(auth_id)
+
+    # ---- modes d'autonomie (assiste par defaut) et autorisations permanentes
+    def get_mode(self, project_id: int) -> str:
+        return self.store.get_setting(f"mode:{project_id}", "assiste")
+
+    def set_mode(self, project_id: int, mode: str) -> None:
+        """Seul l'utilisateur change de mode (aucune autre voie dans le code)."""
+        self._project(project_id)
+        if mode not in MODES:
+            raise ValueError(f"Mode inconnu : {mode} (disponibles : {', '.join(MODES)})")
+        self.store.set_setting(f"mode:{project_id}", mode)
+        self.store.log_event(project_id, "mode_modifie", mode)
+
+    def add_grant(self, project_id: int, category: str, max_uses: int | None = None) -> StandingGrant:
+        self._project(project_id)
+        category = (category or "").strip()
+        if not category or " " in category:
+            raise ValueError("Categorie invalide (ex. envoyer_mission:redacteur, envoyer_mission:*, executer_commande)")
+        if max_uses is not None and max_uses < 1:
+            raise ValueError("max_uses doit etre >= 1")
+        grant_id = self.store.add_grant(project_id, category, max_uses)
+        self.store.log_event(project_id, "autorisation_permanente_creee",
+                             f"{category} (max {max_uses if max_uses else 'illimite'})")
+        return self.store.get_grant(grant_id)
+
+    def revoke_grant(self, grant_id: int) -> None:
+        grant = self.store.get_grant(grant_id)
+        if grant is None:
+            raise ValueError(f"Autorisation permanente {grant_id} introuvable")
+        self.store.revoke_grant(grant_id)
+        self.store.log_event(grant.project_id, "autorisation_permanente_revoquee", grant.category)
+
+    def list_grants(self, project_id: int, active_only: bool = True) -> list[StandingGrant]:
+        return self.store.list_grants(project_id, active_only)
+
+    def _matching_grant(self, project_id: int, action: str) -> StandingGrant | None:
+        for g in self.store.list_grants(project_id, active_only=True):
+            matches = g.category == action or (g.category.endswith("*") and action.startswith(g.category[:-1]))
+            if matches and (g.max_uses is None or g.uses < g.max_uses):
+                return g
+        return None
+
+    def _explicit_decision(self, project_id: int, action: str) -> bool | None:
+        """Derniere decision explicite de l'utilisateur pour cette action (None si aucune)."""
+        for auth in reversed(self.store.list_authorizations(project_id)):
+            if auth.action == action and auth.decision != AuthDecision.EN_ATTENTE:
+                return auth.decision == AuthDecision.APPROUVEE
+        return None
+
+    def is_allowed(self, project_id: int, action: str) -> bool:
+        """Une decision explicite l'emporte (y compris un refus). Sinon, en mode autorise seulement,
+        une autorisation permanente active peut couvrir l'action. Refus par defaut."""
+        explicit = self._explicit_decision(project_id, action)
+        if explicit is not None:
+            return explicit
+        if self.get_mode(project_id) == "autorise":
+            return self._matching_grant(project_id, action) is not None
+        return False
+
+    def require_permission(self, project_id: int, action: str) -> None:
+        explicit = self._explicit_decision(project_id, action)
+        if explicit is True:
+            return
+        if explicit is None and self.get_mode(project_id) == "autorise":
+            grant = self._matching_grant(project_id, action)
+            if grant is not None:
+                self.store.use_grant(grant.id)
+                self.store.log_event(project_id, "autorisation_permanente_utilisee",
+                                     f"{action} (via {grant.category}, utilisation {grant.uses + 1})")
+                return
+        self.store.log_event(project_id, "action_refusee", action)
+        raise PermissionDenied(
+            f"Action non autorisee : {action} "
+            f"(demande-la avec « commander auth-request {project_id} {action} »)"
+        )
+
+    # ---- vue d'ensemble
+    def summary(self, project_id: int) -> dict:
+        project = self._project(project_id)
+        return {
+            "projet": project,
+            "objectifs": self.store.list_objectives(project_id),
+            "contraintes": self.store.list_constraints(project_id),
+            "taches": self.store.list_tasks(project_id),
+            "autorisations": self.store.list_authorizations(project_id),
+            "missions": self.store.list_missions(project_id),
+            "budget": project.budget,
+            "depense": self.store.total_spent(project_id),
+        }

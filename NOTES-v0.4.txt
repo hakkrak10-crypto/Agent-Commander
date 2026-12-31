@@ -1,0 +1,13 @@
+AI COMMANDER v0.4 - 2026-12-15
+
+Nouveaute par rapport au zip v0.3 envoye a 08h32 :
+- Producteur Muse integre dans le registre (kind: muse), SANS cle API.
+  Fonctionnement par echange de fichiers : Commander depose la mission dans
+  data/muse-work/mission-<id>/MISSION.md, Muse depose les fichiers du
+  livrable + marqueur DONE, puis CORE evalue le resultat.
+- Premiere mission Muse reelle validee : salutations.py + main.py
+  (fichier, python_valide, executer_ok, contient : tous OK).
+- Producteurs : simulated / Gemini (llm) / Kiro / Muse.
+- Tests relances le 2026-12-15 : 54 passed.
+
+Ce zip ne contient ni .env, ni base de donnees, ni environnement virtuel.

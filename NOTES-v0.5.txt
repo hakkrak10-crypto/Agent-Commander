@@ -1,0 +1,22 @@
+AI COMMANDER v0.5 - 2026-12-15 (integration du prompt « Consolidation »)
+
+Base : ton zip v0.4 (54 tests relances par moi : OK). Rien n'a ete supprime.
+
+CORRECTIONS
+- BUG reproduit et corrige : un livrable multi-fichier incomplet etait valide a cause de fichiers
+  residuels d'une autre mission. Chaque livrable s'execute maintenant dans son propre dossier vide.
+  (Le test de regression echoue sur la v0.4 et passe sur la v0.5.)
+- Tokens estimes (aide Muse / Gemini) : marques « ESTIMES » dans `commander cost`.
+- L'arret d'urgence interrompt l'attente de Muse.
+
+NOUVEAU
+- Memoire intelligente (6 categories, provenance, fiabilite, expiration, doublons, plafonds,
+  secrets refuses, consulter/corriger/supprimer) + lecons strategiques selectives + rappel dans le plan.
+- Contexte emotionnel : module isole, ton et detail seulement, etats temporaires, corrigeables.
+- Modes assiste (defaut) / autorise (autorisations permanentes limitees) + autopilot sans validation auto.
+- Bilan honnete (prevu/demande/envoye/retourne/controle/reste) + detection des blocages.
+- Migrations additives avec sauvegarde automatique de la base avant migration.
+- 84 nouveaux tests (138 au total).
+
+NON TOUCHE (volontairement) : le comportement de Kiro (--trust-all-tools). Documente dans les limites.
+Ce zip ne contient ni .env, ni base de donnees, ni environnement virtuel.

@@ -1,0 +1,30 @@
+AI COMMANDER v0.7 (2026-12-24) - outils de lecture PDF
+
+- Colonnes : fragments positionnes x/y (visitor_text pypdf), ordre de lecture
+  par decoupage XY (gouttieres). Citations pages en colonnes mot pour mot.
+- Tableaux : lignes a cellules alignees reconstruites en "a | b | c".
+- En-tetes/pieds : lignes repetees et numeros de page isoles marques et
+  retires du contenu. Sommaire : titres apparies aux numeros (par position y).
+- Images : comptees par page ; page image sans texte signalee
+  "contenu image non lu page X" au lieu d'un silence.
+- OCR optionnel : rapidocr-onnxruntime si installe (tesseract absent des
+  depots apt de la VM). Sans moteur : crochet propre, page needs_ocr.
+  Teste : page scannee synthetique lue, faits retrouves (port 7430, 30 jours).
+- Gros guides : split_document() morceaux de pages entieres +
+  verify_coverage() (chaque page exactement un morceau, aucun trou).
+- Tests : 152/152 (145 v0.6 + 7 nouveaux lecture).
+- Tests reels 2026-12-24 :
+  * Guide Gemini in Chrome 9 pages : Q2 citation stricte recuperee
+    (Persona/Task/Context/Format chacun verbatim page 5, definitions propres).
+  * Prompting Guide officiel Google, edition actuelle 71 pages
+    (services.google.com/fh/files/misc/workspace_with_gemini_prompting_guide.pdf) :
+    71 pages, 17776 mots, 1581 paragraphes, couverture image signalee,
+    sommaire 10 entrees, 10 morceaux de ~12k caracteres couverture verifiee,
+    questions Gemini par morceaux : 6/6 fond, 6/6 strict (citations
+    verbatim + page exacte, Q6 prix absent = "non precise").
+
+Limites : schemas/diagrammes non compris, tableaux sans bordures par
+alignement seulement, OCR seulement avec le moteur optionnel installe,
+comprehension toujours via producteur (Commander lit/gere/verifie).
+Prochaine lecon proposee : fiche automatique par morceaux fusionnee
+(producteur par chunk -> fiche unique verifiee) sur un guide inconnu.

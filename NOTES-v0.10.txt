@@ -1,0 +1,24 @@
+v0.10 (2026-12-24) — premier outil EXTERNE de lecture, gere comme un gestionnaire.
+Redouane : "c'est ton enfant, tu dois lui apprendre tout ce que tu sais,
+mais peu a peu, pas d'un seul bloc. Maintenant il doit savoir comment
+utiliser un outil externe de lecture. Ca passe ou pas encore ?"
+
+Appris (knowledge/external_tools.py) :
+- Registre d'outils : declaration (nom, commande, capacites, limites),
+  decouverte presence + version, absent = indisponible propre.
+- Appel gere de pdftotext (Poppler) : sous-processus, arguments en liste
+  jamais de shell, timeout, erreurs traduites, aucun secret.
+- Regle de decision ecrite : deuxieme avis seulement si pages difficiles
+  signalees par l'interne ou tableaux detectes.
+- Verification croisee interne vs externe (mots, chiffres, pages),
+  verdict de confiance, desaccord signale. Journal de chaque appel.
+- Echec gere : absent/timeout/refus -> repli interne, jamais de crash.
+
+Mesure : guide Chrome 9p recouvrement mots 0.996, ORBIS 7p 1.0,
+citation externe p.7 exacte, echec provoque replie proprement.
+Tests : 165 -> 172/172 verts (1 ignore preexistant).
+
+Limite : UN seul outil externe, lecture PDF texte natif. Pas encore
+d'outil externe d'ecriture/action, pas de choix entre plusieurs outils.
+Prochaine petite lecon proposee : un deuxieme outil externe (pdfinfo
+pour les metadonnees) et le choix entre outils selon la tache.

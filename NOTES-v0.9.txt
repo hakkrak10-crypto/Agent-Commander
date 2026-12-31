@@ -1,0 +1,27 @@
+AI COMMANDER v0.9 (2026-12-24) - premier serveur de test local
+
+- Nouveau module interfaces/server/ (app.py, __main__.py) : serveur
+  Python bibliotheque standard uniquement, 127.0.0.1:8765 par defaut,
+  aucune exposition publique. Lancement :
+  PYTHONPATH=src python3 -m ai_commander.interfaces.server
+- Page web francaise : upload PDF, inventaire de lecture (pages, mots,
+  images, pages-schema, quarantaine), question, reponse avec page +
+  citation verifiee mot pour mot ou « non precise ».
+- API JSON : GET /api/health, POST /api/documents (multipart ou corps
+  brut), GET /api/documents/<id>, POST /api/questions. Erreurs JSON
+  propres, jamais de stack trace.
+- Circuit : Commander lit -> Gemini produit (cle coffre Muse via
+  connecteur, jamais en clair) -> Commander verifie la citation
+  mecaniquement. Citation inventee = marquee non verifiee.
+  Instruction piegee dans le PDF = quarantaine, jamais executee.
+  Gros document : morceaux pertinents, contexte_partiel signale.
+- Securite de test : limite 20 Mio, signature %PDF- exigee, nom
+  assaini, stockage data/server-documents/ sous identifiant genere,
+  aucun chemin arbitraire, question <= 500 caracteres.
+- Tests : 165/165 (158 v0.8 + 7 serveur, producteur simule ; 1 ignore
+  preexistant). Doc complete : docs/SERVEUR.md.
+
+Limites : pas d'auth, pas de HTTPS, pas de file d'attente, pas
+multi-utilisateur, pas de deploiement — serveur de test local, pas un
+vrai serveur. Prochaine lecon proposee : fiche automatique par
+morceaux fusionnee (texte + images) sur un guide inconnu.

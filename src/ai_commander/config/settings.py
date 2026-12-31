@@ -1,0 +1,45 @@
+"""Configuration par variables d'environnement (+ fichier .env optionnel)."""
+import os
+from pathlib import Path
+
+
+def load_dotenv(path: str = ".env") -> None:
+    p = Path(path)
+    if not p.is_file():
+        return
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip().strip('"').strip("'")
+        if value:
+            os.environ.setdefault(key.strip(), value)
+
+
+def db_path() -> str:
+    return os.environ.get("AI_COMMANDER_DB", "data/commander.db")
+
+
+def workspace_path() -> str:
+    return os.environ.get("AI_COMMANDER_WORKSPACE", "data/workspace")
+
+
+def llm_model() -> str:
+    return os.environ.get("AI_COMMANDER_MODEL", "claude-sonnet-5-5")
+
+
+def _float_env(name: str) -> float:
+    try:
+        return float(os.environ.get(name, "0") or 0)
+    except ValueError:
+        return 0.0
+
+
+def price_in() -> float:
+    """Prix par million de tokens d'entree (a renseigner par l'utilisateur)."""
+    return _float_env("AI_COMMANDER_PRICE_IN")
+
+
+def price_out() -> float:
+    return _float_env("AI_COMMANDER_PRICE_OUT")

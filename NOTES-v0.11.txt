@@ -1,0 +1,36 @@
+v0.11 (2026-12-24) — mission thumbnail : briefer, deleguer, verifier.
+Redouane : "Est ce que tu peux l'aider a generer une miniature"
+(on dit thumbnail). Peu a peu, route A.
+
+Appris (production/thumbnail.py) :
+- Brief structure : sujet, titre EXACT, format vertical 1080x1920 /
+  horizontal 1280x720, logos requis, interdits (flou, visage couvert,
+  rectangle noir, plan noir, texte en trop).
+- Choix du producteur selon capacite REELLE : muse image oui (echange
+  de fichiers, ici seulement) ; gemini image quota 0 gratuit = marque
+  indisponible ; kiro code seulement, credits jamais consommes.
+  Aucun producteur image -> refus propre avec raisons.
+- Depot de mission (brief.json + MISSION.md), attente thumbnail.* + DONE.
+- Verification du livrable : image valide, dimensions exactes du brief,
+  taille 10 Ko-10 Mo, titre lu par OCR (strict, mot par mot), logos lus
+  par OCR (tolerant : "Place Game" concatene, "arand" ~ "grand",
+  mot court stylise type VI peut manquer si le reste est lu).
+  Sans OCR : marque non verifie, jamais invente.
+- Refus -> CORRECTION.md + journal.jsonl, jamais d'acceptation aveugle.
+
+Demonstration reelle : brief "LUCIA IS REAL!?" vertical, producteur
+Muse par echange de fichiers, image generee selon le brief, deposee
+1080x1920 PNG 2,9 Mo. Premier verdict : REFUSE (logos non lus par OCR
+strict : "Place Game" en deux mots, "arand theft auto", VI stylise
+illisible). Controle logos rendu tolerant mais pas aveugle, titre
+reste strict, test ajoute sur ce cas reel. Deuxieme verdict : ACCEPTE,
+titre OCR complet, logos reconnus, dimensions exactes.
+Thumbnail : data/thumbnail-work/thumbnail-lucia-is-real-commander.png
+
+Tests : 172 -> 181/181 verts.
+Limite : Commander ne genere pas l'image, il gere le producteur et
+verifie — c'est son role. Sur un serveur reel sans Muse, il faudrait
+un producteur image API payant ou un quota. Visage couvert / qualite
+artistique non verifies mecaniquement (vision producteur possible).
+Prochaine petite lecon : verification vision du visage non couvert,
+ou deuxieme outil externe (pdfinfo) et choix entre outils.

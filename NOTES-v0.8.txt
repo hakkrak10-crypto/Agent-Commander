@@ -1,0 +1,41 @@
+AI COMMANDER v0.8 (2026-12-24) - schemas et images
+
+- Nouveau module knowledge/images.py, trois niveaux de confiance :
+  1. Inventaire mecanique : images embarquees (page, nom, octets,
+     dimensions), operateurs de dessin vectoriel comptes par page
+     (operations du flux de contenu), legendes Figure/Schema detectees.
+     Heuristique page-schema : legende, ou image + peu de texte, ou
+     dessins >= 400 + texte court (seuil haut mesure : un guide designe
+     a une mediane de 155 operateurs/page, un seuil bas marque tout).
+  2. OCR etiquettes (rapidocr optionnel) sur image extraite ou page
+     rendue (pdftoppm) : elements « ocr_lu » verifiables sur l'image,
+     marques lecture machine, jamais citation du texte natif.
+  3. Description producteur vision : element « description_non_verifiee »,
+     distinct des citations verifiees, ne cree aucune autorisation.
+- Garde-fous : instruction adressee a une IA lue dans une image (OCR ou
+  description) = quarantaine contenu_suspect, comme le texte.
+- Extraction images embarquees (min_bytes anti-icones/masques) + rendu
+  de page PNG pour schemas vectoriels sans image embarquee.
+- Tests : 158/158 (152 v0.7 + 6 nouveaux images/schemas).
+- Tests reels 2026-12-24 :
+  * Vision Gemini tier gratuit VERIFIEE (connecteur --image,
+    gemini-3.5-flash-lite) : description page 24 du guide correcte.
+  * Guide officiel 71 pages : inventaire 153 images embarquees sur
+    55 pages, 52 images > 20 Ko extraites, aucune legende Figure,
+    pages-schema heuristique resserree : 1, 24, 71.
+  * OCR pages rendues 24/45/8 : menu Refine (Formalize/Elaborate/
+    Shorten), logos GAME BREW / LEVEL UP COFFEE, « My Superhero
+    Profile » retrouves (un defaut : COFFEE&G1MING).
+  * Questions image/schema : 6/6 (menu OCR, logos vision+OCR,
+    icebreaker OCR, photo 3 personnes vision, flux schema synthetique
+    Collecteur -> Routeur 7430 -> Archiveur 30 jours OCR+fleches
+    vision, prix absent = « non precise »).
+  * Schema synthetique vectoriel : inventaire legende Figure 1,
+    rendu + OCR etiquettes exactes, sens des fleches lu par vision.
+
+Limites : la comprehension visuelle vient du producteur vision (Commander
+inventorie, OCR, marque la confiance, met en quarantaine) ; schemas
+complexes denses non testes ; OCR imparfait sur texte stylise/petit ;
+images jp2/masques dupliques dans l'inventaire brut.
+Prochaine lecon proposee : fiche automatique par morceaux fusionnee
+(texte + images) sur un guide inconnu.

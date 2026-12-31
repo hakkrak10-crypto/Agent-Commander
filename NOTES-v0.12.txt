@@ -1,0 +1,45 @@
+v0.12 (2026-12-24) — mission clip IA 10 s : briefer, tenter, gerer le refus.
+Redouane : "apprendre Lui a gerer une production muse generation ai
+clip de 10 secondes". Peu a peu, route A. On dit thumbnail, pas miniature.
+
+Verite de depart : generation video Muse BLOQUEE compte/region
+(verifie 2026-12-12, reteste 2026-12-19, 2026-12-23, et re-confirme
+par la tentative unique du jour). Images OK. Routes prouvees :
+Google Flow (manuel) et Wan Kaggle GPU (oui explicite seulement).
+
+Appris (production/clip.py) :
+- Brief structure : sujet, duree cible 10 s, format vertical
+  1080x1920, style, audio attendu ou muet, interdits (flou, visage
+  couvert, texte illisible, plan noir, rectangle noir).
+- Registre producteurs video, capacite reelle declaree : muse
+  "a_reverifier" (bloque region connu) ; google_flow manuel/externe ;
+  wan_kaggle GPU file d'attente, relance sur oui seulement ; gemini
+  et kiro jamais pour un clip.
+- Depot mission (brief.json + MISSION.md) : livrable clip.mp4 OU
+  ECHEC.md avec message EXACT, puis DONE. Jamais inventer un clip.
+- Verification livrable video par ffprobe : fichier valide, duree
+  mesuree vs cible (tolerance 2 s), dimensions exactes, piste audio
+  inattendue signalee, taille bornee. Refus -> CORRECTION.md.
+- Refus producteur gere : journalise avec message exact, producteur
+  marque indisponible avec raison, routage alternatif propose avec
+  conditions. Un refus producteur n'est pas un echec de Commander.
+  Pas de reessai en boucle.
+
+Demonstration reelle : brief "petit robot bleu qui salue", tentative
+Muse UNIQUE -> refus exact "Video generation isn't available in
+your country or region." depose en ECHEC.md, conclure() ->
+refus_producteur, alternatives google_flow + wan_kaggle.
+Aucun clip invente. (L'outil image a produit une image du robot :
+utile comme base Flow, mais ce n'est pas un clip.)
+Verification prouvee sur clip de TEST synthetique ffmpeg 10 s
+1080x1920 muet : accepte, duree mesuree 10,0 s, ecart 0.
+Declare synthetique, jamais presente comme generation IA :
+data/clip-work/clip-test-synthetique-10s.mp4
+
+Tests : 181 -> 190/190 verts (9 nouveaux clip).
+Limite : Commander ne genere pas le clip, il gere la production.
+Sans producteur video accessible (Muse bloque region, Flow manuel,
+Wan sur oui), il sait briefer, tenter proprement, refuser de mentir
+et router — il ne peut pas livrer un clip IA tout seul ici.
+Prochaine petite lecon : brief Flow pret a coller + verification du
+clip depose au retour, ou verification vision visage non couvert.

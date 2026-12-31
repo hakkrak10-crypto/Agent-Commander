@@ -1,0 +1,20 @@
+AI COMMANDER v0.6 (en cours, 2026-12-24) - premiere etape : lecture PDF native
+
+- Nouveau module src/ai_commander/knowledge/ :
+  - pdf_reader.py : lit le PDF lui-meme (pypdf, pur Python), texte page par
+    page, paragraphes avec numero de page, erreurs propres (absent/corrompu/protege).
+  - fiche.py : verification mecanique des citations + page, quarantaine des
+    instructions adressees a une IA, peremption par erratum, detection des
+    valeurs concurrentes de meme sujet, memorisation (alerte neutre, jamais
+    la phrase piegee). Promu du prototype ORBIS, sans reponses codees en dur.
+- Rappel memoire : recherche explicite = au moins la moitie des mots
+  significatifs de la requete (un seul mot commun ne suffit plus).
+- Dependance : pypdf>=4 (pyproject).
+- Tests : 145/145 (138 v0.5 + 7 nouveaux).
+- Demo : demo_pdf_direct.py lit ORBIS300_guide_test.pdf directement,
+  26 verifies, 2 perimes, 1 suspect en quarantaine, 1 deduction.
+
+Limites : texte natif seulement (pas d'OCR), colonnes/tableaux complexes en
+texte brut, gros PDF non testes. La fiche reste produite par un producteur ;
+AI COMMANDER lit, verifie, memorise - il ne comprend pas encore seul.
+Prochaine etape : test aveugle independant (producteur a choisir par Redouane).
