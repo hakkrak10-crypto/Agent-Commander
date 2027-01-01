@@ -13,6 +13,85 @@ Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque stan
     uv run python -m unittest discover -s tests -t . -v      # 190 tests
     uv run commander demo                                    # chaine complete sans cle API
 
+## Arborescence du projet
+
+Le depot, a la racine :
+
+    Agent-Commander/
+    |-- README.md                            ce fichier
+    |-- pyproject.toml                       paquet, dependance pypdf, commande « commander »
+    |-- uv.lock                              versions figees pour uv
+    |-- .env.example                         modele de configuration (cles, modele, prix, chemins)
+    |-- .gitignore                           ce qui ne doit pas etre pousse (.env, base, dossier d'execution)
+    |-- LICENSE                              licence du depot
+    |-- NOTES-v0.4.txt ... NOTES-v0.12.txt   notes de version : ce qui a ete appris a chaque etape
+    |-- docs/                                la documentation longue
+    |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
+    |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.12
+    |   `-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
+    |-- scripts/                             reserve (vide, un .gitkeep)
+    |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
+    |-- src/ai_commander/                    le code (detail ci-dessous)
+    `-- tests/                               les tests (detail ci-dessous)
+
+Le code :
+
+    src/ai_commander/
+    |-- core/                          le CORE : regles, etats, autorisations
+    |   |-- commander.py               facade : dependances, permissions, modes, budget, arret d'urgence, journal
+    |   |-- models.py                  objets et etats (tache, mission, validation, autorisation, memoire)
+    |   |-- criteria.py                lecture du langage de criteres d'acceptation
+    |   |-- multifile.py               format des livrables a plusieurs fichiers
+    |   `-- errors.py                  erreurs metier (permission, budget, arret, limite de tentatives...)
+    |-- intelligence/                  ce qui propose et ce qui verifie
+    |   |-- planner.py                 plan propose par un LLM : validation stricte, garde en attente
+    |   |-- evaluation.py              controle des livrables par criteres, jamais « certifie »
+    |   |-- reporting.py               bilan honnete : demande, envoye, retourne, controle, valide, reste
+    |   |-- context_engine.py          contexte emotionnel isole : indices de ton seulement
+    |   `-- resource_intelligence.py   comparaison des producteurs sur des faits observes
+    |-- orchestration/                 le cycle d'une mission
+    |   `-- mission_engine.py          brief, envoi autorise, collecte, corrections limitees, autopilot
+    |-- producers/                     les producteurs et leurs adaptateurs
+    |   |-- registry.py                catalogue en base, adaptateur construit a la demande
+    |   |-- adapters.py                simulated, llm, kiro, muse
+    |   `-- contracts.py               MissionRequest, MissionResult, interface d'adaptateur
+    |-- execution/                     l'execution controlee
+    |   |-- sandbox.py                 liste blanche, pas de shell, limites CPU / memoire / fichier, delai
+    |   `-- command_gateway.py         seule voie vers le bac a sable (arret + permission + journal)
+    |-- memory/                        la memoire du projet
+    |   |-- project_store.py           stockage SQLite : projets, taches, missions, livrables, journal, memoire
+    |   `-- memory_service.py          6 categories, provenance, fiabilite, expiration, refus des secrets
+    |-- knowledge/                     lire des documents
+    |   |-- pdf_reader.py              lecture PDF : colonnes, tableaux, en-tetes, decoupage en morceaux
+    |   |-- images.py                  inventaire des images et schemas, OCR optionnel
+    |   |-- fiche.py                   verification mecanique des citations, quarantaine des instructions lues
+    |   `-- external_tools.py          un outil externe appris (pdftotext), avec verification croisee
+    |-- production/                    missions de production visuelle
+    |   |-- thumbnail.py               brief, choix du producteur, verification (dimensions, titre, logos)
+    |   `-- clip.py                    brief clip 10 s, tentative unique, refus gere sans mensonge
+    |-- integrations/                  les services externes
+    |   `-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
+    |-- config/                        la configuration
+    |   `-- settings.py                lecture de .env et des variables d'environnement
+    `-- interfaces/                    les points d'entree
+        |-- cli/                       la ligne de commande
+        |   |-- main.py                la commande « commander » et ses 48 sous-commandes
+        |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
+        `-- server/                    le serveur de test local
+            |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
+            |-- __main__.py            lancement par python -m ai_commander.interfaces.server
+            `-- __init__.py            exports du serveur
+
+Les tests :
+
+    tests/
+    |-- unit/                        le detail de chaque module (plan, evaluation, memoire, sandbox, serveur...)
+    |-- integration/                 flux complets (apprentissage et memoire)
+    |-- safety/                      garde-fous : arret, permissions, isolation du contexte emotionnel
+    `-- end_to_end/                  le demonstrateur de bout en bout
+
+`data/` ne contient que des donnees locales : la base SQLite (`data/commander.db`, ignoree par git), le dossier d'execution des commandes (`data/workspace/`, ignore aussi) et les traces des missions reelles deja menees (thumbnail, clip, document du serveur).
+
 ## Cycle d'utilisation (mode assiste, par defaut)
 
     commander project-create "Mon app" -d "Description"
@@ -51,7 +130,7 @@ Les secrets (cles, mots de passe) sont refuses. Les lecons strategiques s'ajoute
     commander context "Ca m'enerve, c'est urgent" --project 1 [--no-save]
     commander context-correct 5 neutre            # corriger ou supprimer un indice
 
-Indices prudents avec niveau de confiance, memorises 4 h maximum, sans citer le message. Ne change jamais permissions, modes ni controles.
+Indices prudents avec niveau de confiance, memorises 4 h par defaut (24 h au plus), sans citer le message. Ne change jamais permissions, modes ni controles.
 
 ## Criteres d'acceptation
 
@@ -61,3 +140,325 @@ Toute autre ligne = critere libre (ton jugement).
 ## Autres commandes
 `stop` / `resume` (arret d'urgence), `cost`, `resources`, `log`, `show`, `missions`, `producers`.
 Voir `docs/ARCHITECTURE.md` (limites connues) et `docs/ROADMAP.md`.
+
+## Exemple concret, de bout en bout
+
+Un cas execute sur ce depot, base neuve, pas un exemple invente : un projet « Application educative », budget 10, un producteur simule, une tache avec trois criteres. Les commandes sont celles que tu tapes, les sorties sont celles du programme.
+
+    commander project-create "Application educative" -d "Apprendre les lettres aux enfants"
+    Projet #1 cree : Application educative
+
+    commander objective-add 1 "Un premier ecran fonctionnel"
+    Objectif ajoute.
+
+    commander constraint-add 1 "Budget limite"
+    Contrainte ajoutee.
+
+    commander budget-set 1 10
+    Budget defini : 10.0
+
+    commander task-add 1 "Rediger les exigences" -c "contient: public cible; contient: ecrans; min_mots: 5"
+    Tache #1 creee (prerequis : aucun)
+
+    commander producer-add producteur-simule --kind simulated --capabilities redaction,code --cost 0.5
+    Producteur #1 declare : producteur-simule (simulated)
+    Autorisation d'envoi a demander : envoyer_mission:producteur-simule
+
+    commander auth-request 1 envoyer_mission:producteur-simule
+    Autorisation #1 demandee : envoyer_mission:producteur-simule (en attente)
+
+    commander auth-decide 1 approve
+    Autorisation #1 : approuvee
+
+    commander task-status 1 prete
+    Tache #1 -> prete
+
+    commander mission-create 1 producteur-simule
+    Mission #1 creee (statut : prete)
+
+    commander mission-run 1
+    Livrable v1 recu. Il n'est PAS verifie : lance « commander evaluate 1 ».
+
+    commander evaluate 1
+    Evaluation du livrable v1 : echec
+      [OK]    Livrable non vide - 5 mot(s)
+      [OK]    contient: public cible - present
+      [ECHEC] contient: ecrans - « ecrans » est absent du livrable
+      [OK]    min_mots: 5 - 5 mot(s), minimum 5
+    Le producteur annoncait un succes : NON confirme par les controles.
+
+    commander correct 1
+    Correction preparee (tentative 2). Relance : commander mission-run 1
+
+    commander mission-run 1
+    Livrable v2 recu. Il n'est PAS verifie : lance « commander evaluate 1 ».
+
+    commander evaluate 1
+    Evaluation du livrable v2 : controles_reussis
+      [OK]    Livrable non vide - 12 mot(s)
+      [OK]    contient: public cible - present
+      [OK]    contient: ecrans - present
+      [OK]    min_mots: 5 - 12 mot(s), minimum 5
+    Annonce de succes coherente avec les controles effectues.
+
+    commander deliverable 1
+    --- Livrable v2 ---
+    Livrable simule.
+    - public cible
+    - ecrans
+    mot mot mot mot mot
+
+    commander validate 1
+    Tache #1 validee.
+
+    commander bilan 1
+    === Bilan : Application educative ===
+    Etat : realise (toutes les taches validees par l'utilisateur)
+    Taches : 1 validee(s) | 0 a valider | 0 en cours | 0 bloquee(s) | 0 non demarree(s)
+    Budget : 10.0000 | depense : 1.0000 (couts estimes inclus)
+
+    #1 Rediger les exigences  [validee]
+        demande : mission #1 -> producteur-simule | envoye : 2 envoi(s) | retourne : 2 livrable(s)
+        controle automatique : valide_utilisateur
+        reste a faire : termine (valide par l'utilisateur)
+
+    Rappel : « controle » = criteres automatiques ; seule ta validation fait passer une tache a « validee ».
+
+Ce qui vient de se passer, dans l'ordre : la demande devient un projet avec un budget ; la tache nait avec trois criteres ; l'autorisation d'envoi est demandee puis approuvee ; la mission produit un livrable ; l'evaluation trouve un ecart et contredit l'annonce de succes du producteur ; la correction reprend uniquement cet ecart ; la deuxieme evaluation passe ; toi seul valides ; le bilan separe ce qui a ete envoye, retourne, controle et valide.
+
+### Le meme trajet en une commande, sans cle API
+
+`commander demo` rejoue cette chaine avec un LLM factice (plan ecrit d'avance) et un producteur simule qui rate volontairement sa premiere tentative. Les approbations y sont simulees, la base est en memoire. Extrait de la sortie, sur la tache qui demande du code :
+
+    === Etape 6 - Verification ===
+    Evaluation du livrable v1 : echec
+      [OK]    Livrable non vide - 1 mot(s)
+      [ECHEC] python_valide - Erreur de syntaxe ligne 1 : '(' was never closed
+      [ECHEC] executer_ok - code de sortie 1 : SyntaxError: '(' was never closed
+      [ECHEC] contient: bonjour - « bonjour » est absent du livrable
+    Le producteur annoncait un succes : NON confirme par les controles.
+
+    === Etape 7 - Correction proposee a partir des ecarts observes ===
+    Evaluation du livrable v2 : controles_reussis
+      [OK]    Livrable non vide - 3 mot(s)
+      [OK]    python_valide - syntaxe Python valide
+      [OK]    executer_ok - code de sortie 0 (0.01s)
+      [OK]    contient: bonjour - present
+    Annonce de succes coherente avec les controles effectues.
+
+Pour un vrai producteur, remplace `producteur-simule` par un producteur `llm` (cle Anthropic ou Gemini dans `.env`), `kiro` ou `muse`, et demande l'autorisation `envoyer_mission:<son nom>`.
+
+## Comment fonctionne le coeur
+
+Une demande suit toujours le meme trajet, et chaque etape a son garde-fou. Aucun raccourci n'existe dans le code.
+
+1. **La demande devient un projet.** `project-create` cree le projet, puis les objectifs, les contraintes et le budget. Garde-fou : un budget negatif est refuse ; un budget non defini veut dire « aucune verification de cout », pas « gratuit ».
+2. **Le projet devient un plan.** `plan` envoie la description, les objectifs, les contraintes et la memoire pertinente au LLM. La reponse est traitee comme une donnee non fiable : JSON strict, 15 taches au plus, 8 criteres au plus par tache, dependances uniquement vers des taches placees avant. Le plan est garde en attente dans les reglages (`plan:<projet>`), rien n'est cree. `plan-accept` cree les taches, `plan-reject` le jette. Garde-fou : un plan invalide leve une erreur et rien n'est enregistre ; la memoire envoyee au modele est annotee comme donnee, pas comme instruction.
+3. **Le plan devient des taches.** Chaque tache a un titre, des criteres et des prerequis. Une tache ne peut passer « prete » que si tous ses prerequis sont « validee » : sinon `DependencyError`.
+4. **L'autorisation.** Avant tout envoi, l'action `envoyer_mission:<producteur>` doit etre autorisee. Refus par defaut : sans decision explicite, rien ne part, et le refus est journalise.
+5. **La tache devient une mission.** `mission-create` fige un brief (nom du projet, description, objectifs, contraintes, tache, criteres). `mission-run` verifie alors, dans cet ordre : arret d'urgence, permission, limite de 3 tentatives, budget (depense + cout estime du producteur <= budget). Puis l'adaptateur envoie et le livrable est stocke avec sa version, egale au numero de tentative, et l'annonce de succes du producteur.
+6. **Le livrable est evalue.** `evaluate` lance le controle « livrable non vide » puis chaque critere. `executer_ok` passe par le bac a sable, dans un dossier neuf par livrable, pour qu'aucun fichier residuel d'une autre mission ne puisse masquer un livrable incomplet. Le rapport compare l'annonce du producteur aux controles reellement effectues et liste a part ce qui demande ton jugement. Aucun statut ne dit « certifie ».
+7. **Un echec devient une correction.** `correct` n'est possible qu'apres un `echec`, et le brief de correction ne contient que les ecarts constates. Nouvelle tentative sur la meme mission, compteur +1. A 3 tentatives, la mission passe « bloquee » et une lecon strategique est enregistree.
+8. **La correction devient une validation.** Seulement par toi : `validate`. La tache doit etre « a_verifier » (`--force` passe outre, et c'est trace). Cela cree une evaluation « valide_utilisateur » et, si plus d'une tentative a ete necessaire, une lecon en memoire.
+9. **Le tout devient un bilan.** `bilan` separe ce qui est demande, envoye, retourne, controle et valide par toi, puis ce qui reste, avec l'action suivante. Il signale les blocages (autorisation en attente, plan non valide, budget a 80 %, mission en erreur) et ce qui est impossible en l'etat (budget epuise, tentatives epuisees, prerequis bloque).
+
+Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, objectifs, contraintes, taches et dependances, autorisations, journal, producteurs, missions, livrables, evaluations, consommation, reglages, memoire, autorisations permanentes. Les migrations sont additives et une copie de sauvegarde est faite avant toute migration.
+
+### Les garde-fous, etape par etape
+
+| Garde-fou | Ou il s'applique | Ce qu'il fait |
+|---|---|---|
+| Refus par defaut | toute action protegee | sans decision explicite (ou autorisation permanente active en mode autorise), l'action est refusee et journalisee |
+| Budget | avant chaque envoi | depense + cout estime au-dessus du budget : refus, journal, rien ne part |
+| Limite de tentatives | missions et corrections | 3 essais, puis mission « bloquee » et lecon enregistree |
+| Arret d'urgence | missions, commandes, attente d'un producteur | `stop` bloque tout depart et interrompt l'attente ; `resume` leve l'arret |
+| Memoire sans secrets | toute ecriture en memoire | motifs de cles, jetons et mots de passe refuses ; 2000 caracteres au plus ; lecon apprise seulement apres correction ou blocage |
+| Evaluation honnete | chaque livrable | l'annonce du producteur est comparee aux controles ; le jugement humain est liste a part |
+| Bac a sable | execution de code | liste blanche (python3), pas de shell, options `-c` et `-m` refusees, chemins bornes au dossier, limites CPU / memoire / taille de fichier, delai de 10 s |
+| Autopilot sans validation | mode autorise | enchaine envoi, verification et correction dans le perimetre, s'arrete des qu'une autorisation, le budget ou la limite manque, et ne valide jamais |
+| Contexte emotionnel isole | analyse du ton | n'importe ni le CORE ni les autorisations (un test le verifie) ; indice temporaire, 4 h par defaut, 24 h au plus |
+
+## Tableaux de reference
+
+### Modules
+
+| Paquet | Role | Fichiers cles |
+|---|---|---|
+| `core/` | regles, etats, autorisations, budget, arret, journal | `commander.py`, `models.py`, `criteria.py` |
+| `intelligence/` | proposer un plan, verifier un livrable, dire la verite sur l'avancement | `planner.py`, `evaluation.py`, `reporting.py` |
+| `orchestration/` | derouler une mission : brief, envoi, collecte, correction, autopilot | `mission_engine.py` |
+| `producers/` | declarer un producteur et lui parler | `registry.py`, `adapters.py` |
+| `execution/` | executer du code sans lui donner les cles | `sandbox.py`, `command_gateway.py` |
+| `memory/` | garder le projet en SQLite et se souvenir utilement | `project_store.py`, `memory_service.py` |
+| `knowledge/` | lire un PDF, une image, une fiche, avec verification | `pdf_reader.py`, `images.py`, `fiche.py` |
+| `production/` | missions visuelles (thumbnail, clip) briefees et verifiees | `thumbnail.py`, `clip.py` |
+| `integrations/` | appels aux modeles de langage | `llm.py` |
+| `config/` | configuration par `.env` | `settings.py` |
+| `interfaces/` | ligne de commande et serveur de test local | `cli/main.py`, `server/app.py` |
+
+### Modes d'autonomie
+
+| Mode | Autorisations utilisees | Ce que le moteur peut faire seul | Ce qu'il ne fait jamais |
+|---|---|---|---|
+| `assiste` (defaut) | seulement les decisions explicites deja approuvees, action par action | envoyer une mission autorisee, executer une commande autorisee | changer de mode, valider une tache, ignorer un refus |
+| `autorise` | les autorisations permanentes actives, par categorie, avec limite d'utilisations | enchainer envoi, verification et correction dans le perimetre (`autopilot`) | valider a ta place, ignorer un refus explicite, continuer sans autorisation |
+
+Ordre de decision pour une action protegee :
+
+1. une decision explicite sur cette action l'emporte, y compris un refus ;
+2. sinon, en mode `autorise` seulement, une autorisation permanente active peut la couvrir (et consomme une utilisation) ;
+3. sinon, refus.
+
+### Permissions
+
+| Permission | Ce qu'elle couvre | Remarque |
+|---|---|---|
+| `envoyer_mission:<producteur>` | envoyer une mission a ce producteur | `<producteur>` est le nom declare (`muse`, `kiro`...) ; `envoyer_mission:*` couvre tous les producteurs |
+| `executer_commande` | lancer une commande dans le bac a sable | utilisee par le critere `executer_ok` |
+
+### Etats d'une tache
+
+| Etat | Sens | Qui le pose |
+|---|---|---|
+| `a_preparer` | creee, pas encore lancee | creation (plan accepte ou `task-add`) |
+| `prete` | peut recevoir une mission, prerequis valides | toi (`task-status`) |
+| `resultat_recu` | un livrable est revenu, non verifie | moteur de mission |
+| `a_verifier` | controle passe ou partiel, attend ta decision | moteur de verification |
+| `a_corriger` | au moins un critere en echec | moteur de verification |
+| `validee` | validee par toi | toi (`validate`) |
+| `bloquee` | limite de tentatives atteinte | moteur de mission |
+| `annulee` | abandonnee | toi |
+
+### Etats d'une mission
+
+| Etat | Sens |
+|---|---|
+| `prete` | creee, pas encore envoyee |
+| `envoyee` | partie chez le producteur, tentative en cours |
+| `resultat_recu` | livrable revenu, non verifie |
+| `a_verifier` | controle passe, attend ta decision |
+| `a_corriger` | au moins un critere en echec |
+| `validee` | validee par toi |
+| `bloquee` | limite de tentatives atteinte |
+| `annulee` | abandonnee |
+| `erreur` | le producteur a echoue, une relance reste possible |
+
+### Statuts d'une evaluation
+
+| Statut | Sens |
+|---|---|
+| `echec` | au moins un controle en echec |
+| `controles_reussis` | tous les criteres verifiables passent |
+| `examen_partiel` | une partie verifiee, une partie non verifiable ou laissee a ton jugement |
+| `non_verifiable` | aucun critere verifiable, ou aucun critere |
+| `valide_utilisateur` | pose par ta validation, jamais par le moteur |
+| `non_examine` | defini dans le modele, pas produit par le moteur de verification |
+
+### Types de criteres reconnus
+
+| Ecriture | Ce qui est verifie | Automatique |
+|---|---|---|
+| `contient: <texte>` | le texte est present dans le livrable, sans tenir compte de la casse | oui |
+| `min_mots: <n>` | au moins n mots | oui |
+| `python_valide` | syntaxe Python valide, fichier par fichier en livrable multi-fichiers | oui |
+| `executer_ok` | le code s'execute sans erreur, dans un dossier neuf, et exige `executer_commande` | oui, avec permission |
+| `fichier: <chemin>` | le livrable multi-fichiers contient ce fichier | oui |
+| toute autre ligne | rien n'est calcule : jugement humain, liste a part dans le rapport | non |
+
+Un critere par ligne ou separes par `;`. Un tiret ou une puce en debut de ligne est ignore.
+
+### Commandes de la CLI
+
+Projet et taches :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `project-create <nom> -d <description>` | cree un projet |
+| `projects` | liste les projets |
+| `objective-add <projet> <texte>` | ajoute un objectif |
+| `constraint-add <projet> <texte>` | ajoute une contrainte |
+| `budget-set <projet> <montant>` | fixe le budget, verifie avant chaque envoi |
+| `task-add <projet> <titre> -c <criteres> --depends 1,2` | ajoute une tache a la main |
+| `task-status <tache> <etat>` | change l'etat d'une tache |
+| `ready <projet>` | taches a preparer dont les prerequis sont valides |
+| `validate <tache> [--force]` | valide une tache verifiee, ta decision finale |
+| `show <projet>` | etat complet d'un projet |
+| `log <projet>` | journal du projet |
+
+Plan :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `plan <projet>` | demande un plan au LLM, le garde en attente |
+| `plan-show <projet>` | affiche le plan en attente |
+| `plan-accept <projet>` | accepte le plan et cree les taches |
+| `plan-reject <projet>` | refuse le plan en attente |
+
+Producteurs et missions :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `producer-add <nom> --kind <type> --capabilities a,b --cost <estimation>` | declare un producteur (`simulated`, `llm`, `kiro`, `muse`) |
+| `producers` | liste les producteurs |
+| `mission-create <tache> <producteur>` | cree une mission pour une tache prete |
+| `mission-run <mission>` | envoie la mission et collecte le livrable |
+| `evaluate <mission>` | verifie le dernier livrable |
+| `correct <mission>` | prepare une correction apres un echec |
+| `deliverable <mission>` | affiche le dernier livrable |
+| `missions <projet>` | liste les missions |
+| `cost <projet>` | couts et consommation par producteur |
+| `resources [capacite]` | compare les producteurs sur des faits observes |
+
+Autorisations, modes, arret :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `auth-request <projet> <action>` | demande une autorisation |
+| `auth-decide <autorisation> approve\|deny` | approuve ou refuse |
+| `mode-set <projet> assiste\|autorise` | change le mode d'autonomie |
+| `mode-show <projet>` | affiche le mode |
+| `grant <projet> <categorie> --max-uses <n>` | autorisation permanente, avec limite d'utilisations |
+| `grants <projet>` | liste les autorisations permanentes actives |
+| `grant-revoke <autorisation>` | revoque une autorisation permanente |
+| `autopilot <tache> <producteur>` | mode autorise : enchaine envoi, verification, correction, sans jamais valider |
+| `stop` | arret d'urgence |
+| `resume` | leve l'arret d'urgence |
+
+Memoire :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `memory-add <categorie> <texte> [--project] [--topic] [--reliability] [--durable]` | memorise un element, refuse les secrets |
+| `memory-list [--scope] [--project] [--all]` | liste la memoire |
+| `memory-show <element>` | detail d'un element (provenance, fiabilite, dates) |
+| `memory-recall <mots> [--project]` | elements utiles a un contexte |
+| `memory-correct <element> <texte>` | corrige un element |
+| `memory-obsolete <element>` | marque un element comme depasse |
+| `memory-delete <element>` | supprime un element |
+| `memory-purge` | supprime ou archive les elements expires |
+| `memory-conflicts [--project]` | informations contradictoires a arbitrer |
+
+Contexte, bilan, demonstration :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `context <texte> [--project] [--no-save]` | indices de ton prudents, sans toucher aux permissions |
+| `context-correct <element> <etat>` | corrige ou supprime un indice |
+| `bilan <projet> [--court]` | bilan honnete : ce qui est fait, ce qui reste, ce qui bloque |
+| `demo` | chaine complete sans cle API |
+
+## Ce que le projet ne fait pas
+
+- Il ne produit pas les livrables lui-meme. Il delegue a un producteur (LLM, Kiro, Muse, ou le producteur simule des tests). Sans producteur accessible, il ne livre rien.
+- Le bac a sable n'est pas une isolation forte. La liste blanche se limite a `python3`, il n'y a pas de conteneur, et le reseau n'est coupe que si `unshare` est disponible sur la machine ; sinon l'execution continue sans isolation reseau.
+- Kiro est lance avec `--trust-all-tools` : ses outils ne sont pas bornes par le bac a sable d'AI COMMANDER. Le controle repose sur la machine cloud pilotee et sur l'autorisation `envoyer_mission:kiro`.
+- L'arret d'urgence interrompt l'attente d'un producteur par fichiers (Muse), pas un appel Kiro deja en cours.
+- L'execution chez un producteur externe n'est pas observable : on voit l'envoi et le retour, pas ce qu'il fait entre les deux.
+- Une evaluation ne prouve pas la qualite. Elle verifie des criteres explicites ; tout le reste est signale comme jugement humain, et aucun statut ne dit « certifie ».
+- Le rappel de memoire n'utilise pas d'embeddings (aucune dependance) : mots communs, projet, recence, fiabilite. Il peut manquer un element pertinent. L'archivage ne produit pas de resume automatique.
+- Le contexte emotionnel est un lexique francais : il se trompe, ne comprend pas les formulations negatives, et ne change que le ton et le detail.
+- Les couts LLM restent a 0 tant que les prix ne sont pas renseignes dans `.env`, et les tokens peuvent etre des estimations (nombre de mots), signalees comme telles. Le cout Kiro n'est pas expose par son CLI.
+- Sans ta validation, rien n'est valide : une tache peut rester indefiniment « a verifier ».
+- Le serveur local n'a ni authentification, ni HTTPS, ni file d'attente, ni multi-utilisateur ; il n'ecoute que sur 127.0.0.1 et perd les inventaires au redemarrage.
+- Il ne genere pas de video IA. La generation video de Muse est bloquee pour ce compte et cette region (verifie le 2026-12-12, reteste les 2026-12-19 et 2026-12-23) : il sait briefer, tenter une fois, refuser de mentir et proposer une alternative, pas livrer un clip tout seul.
+- Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).
