@@ -7,27 +7,38 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-def serve(routes: dict):
+def serve(routes: dict, posts: dict | None = None):
     """routes : chemin -> (statut, {en-tetes}, octets) ou fonction(chemin) -> ce triplet.
-    Retourne (url_de_base, arreter, compteur_de_requetes)."""
-    counter = {"n": 0, "paths": []}
+    posts : meme chose pour les requetes POST ; le corps recu est garde dans counter["bodies"],
+    les en-tetes dans counter["headers"]. Retourne (url_de_base, arreter, compteur)."""
+    counter = {"n": 0, "paths": [], "bodies": [], "headers": []}
+
+    def respond(handler, route, path: str) -> None:
+        if route is None:
+            handler.send_response(404)
+            handler.end_headers()
+            return
+        status, headers, body = route(path) if callable(route) else route
+        handler.send_response(status)
+        for k, v in headers.items():
+            handler.send_header(k, v)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             counter["n"] += 1
             counter["paths"].append(self.path)
-            route = routes.get(self.path.split("?")[0])
-            if route is None:
-                self.send_response(404)
-                self.end_headers()
-                return
-            status, headers, body = route(self.path) if callable(route) else route
-            self.send_response(status)
-            for k, v in headers.items():
-                self.send_header(k, v)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            respond(self, routes.get(self.path.split("?")[0]), self.path)
+
+        def do_POST(self):
+            counter["n"] += 1
+            counter["paths"].append(self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            counter["bodies"].append(self.rfile.read(length))
+            counter["headers"].append(dict(self.headers))
+            respond(self, (posts or {}).get(self.path.split("?")[0]), self.path)
 
         def log_message(self, *args):
             pass

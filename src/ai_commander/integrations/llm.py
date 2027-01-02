@@ -141,12 +141,86 @@ class GeminiClient:
                            len(proc.stdout.split()), estimated=True)
 
 
-def make_client() -> LLMClient:
-    """Fournisseur choisi par AI_COMMANDER_PROVIDER (anthropic par defaut, ou gemini)."""
-    provider = os.environ.get("AI_COMMANDER_PROVIDER", "anthropic").strip().lower()
+class OpenRouterClient:
+    """Passerelle OpenRouter : API compatible OpenAI (`/chat/completions`).
+
+    Un seul point d'entree pour tous les modeles du catalogue : OpenRouter sert les
+    identifiants `vendeur/modele` de la liste, Anthropic, OpenAI, Google, DeepSeek et les
+    autres compris. La cle est lue dans OPENROUTER_API_KEY et n'apparait ni dans un journal,
+    ni dans une erreur : un echec ne rapporte que le statut HTTP et le corps renvoye par le
+    fournisseur, jamais l'en-tete d'autorisation.
+    """
+
+    URL = "https://openrouter.ai/api/v1/chat/completions"
+    offline = False  # appel facture par le fournisseur
+
+    def __init__(self, api_key: str | None = None, model: str | None = None,
+                 timeout: int = 120, url: str | None = None):
+        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "")
+        if not self.api_key:
+            raise LLMError("OPENROUTER_API_KEY manquante : renseigne-la dans le fichier .env")
+        model = (model or "").strip()
+        if not model:
+            raise LLMError("Aucun modele OpenRouter choisi : « commander modele-choisir <id> »")
+        self.model = model
+        self.timeout = timeout
+        self.url = url or self.URL
+
+    def complete(self, system: str, user: str, max_tokens: int = 2000) -> LLMResponse:
+        body = json.dumps({
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.url, data=body, method="POST",
+            headers={"content-type": "application/json",
+                     "authorization": f"Bearer {self.api_key}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                payload = resp.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise LLMError(f"API OpenRouter : HTTP {exc.code} {detail}") from exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise LLMError(f"API OpenRouter injoignable : {exc}") from exc
+        try:
+            data = json.loads(payload)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise LLMError("API OpenRouter : reponse illisible (JSON attendu)") from exc
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if not choices:
+            raise LLMError("API OpenRouter : reponse sans contenu (aucun choix)")
+        message = choices[0].get("message") or {}
+        text = message.get("content") or ""
+        if isinstance(text, list):      # certains fournisseurs renvoient des blocs de texte
+            text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        return LLMResponse(str(text), int(usage.get("prompt_tokens") or 0),
+                           int(usage.get("completion_tokens") or 0))
+
+
+def openrouter_client(model_id: str) -> LLMClient:
+    """Client pour un identifiant du catalogue : c'est la passerelle OpenRouter qui les sert."""
+    return OpenRouterClient(model=model_id)
+
+
+def make_client(model: str | None = None, provider: str | None = None) -> LLMClient:
+    """Fournisseur choisi par AI_COMMANDER_PROVIDER (anthropic par defaut, ou gemini).
+
+    `model` et `provider` ne servent qu'a forcer un choix explicite (tests, appel isole) :
+    sans eux, le comportement est celui de .env, inchange.
+    """
+    provider = (provider or os.environ.get("AI_COMMANDER_PROVIDER", "anthropic")).strip().lower()
+    if provider == "openrouter":
+        return OpenRouterClient(model=model)
     if provider == "gemini":
-        return GeminiClient()
-    return AnthropicClient()
+        return GeminiClient(model=model)
+    return AnthropicClient(model=model)
 
 
 class FakeLLM:

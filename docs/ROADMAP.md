@@ -9,7 +9,9 @@
    leur absence ne passe plus inapercue : un avertissement unique, puis blocage jusqu'a approbation.
    Depuis la v0.14, le budget est verifie avant chaque depense, planification et discussion comprises.
    Les prix peuvent aussi etre lus chez OpenRouter (`commander modeles-rafraichir`) et caches avec
-   leur date ; `.env` reste la voie manuelle, et un modele sans prix reste a cout inconnu.
+   leur date ; `.env` reste la voie manuelle, et un modele sans prix reste a cout inconnu. Les
+   modeles du catalogue sont appelables (client OpenRouter) et se choisissent par projet et par
+   tache (`modele-projet`, `modele-tache`).
 5. Mode chat : livre en v0.13 (terminal, multilingue, propositions confirmees). L'API HTTP au-dessus
    du coeur est livree en v0.13 (jeton, proxy public, page mobile installable, aucun verbe qui desserre
    une regle, voir `docs/API-HTTP.md`). L'app Android native est livree en v0.13 (`android/`).

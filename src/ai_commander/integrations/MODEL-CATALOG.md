@@ -25,6 +25,11 @@ Deux consequences, tenues par le code :
    par la passerelle web, sur demande explicite seulement (`commander modeles-rafraichir`),
    puis mis en cache en base avec leur date de recuperation.
 
+Les identifiants de ce fichier sont appelables : ils partent chez OpenRouter
+(`integrations/llm.py`, `OpenRouterClient`), avec la cle `OPENROUTER_API_KEY`. Le fournisseur
+« nous » de l'instantane ne change rien a cela : ses identifiants sont les memes que ceux
+d'OpenRouter, et c'est OpenRouter qui les sert. Aucun autre fournisseur n'a de client ici.
+
 Le fichier est repris tel quel : ne pas le corriger a la main. Une mise a jour se fait en
 recopiant une nouvelle version de la source, avec sa date et le meme controle (`commander modeles`).
 

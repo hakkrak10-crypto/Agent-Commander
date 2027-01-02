@@ -1,5 +1,6 @@
 """Interface terminal : commande `commander`."""
 import argparse
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,8 +96,21 @@ def build_parser() -> argparse.ArgumentParser:
     add("cost", "Couts et consommation", ("project_id", ID))
     add("resources", "Comparer les producteurs", ("capability", {"nargs": "?", "default": None}))
     add("modeles", "Lister les fournisseurs et leurs modeles, marquer le defaut et le choix",
-        ("--fournisseur", {"default": None, "help": "limiter a un fournisseur (ex. openrouter, nous)"}))
-    add("modele-choisir", "Choisir un modele du catalogue (identifiant inconnu refuse)", ("modele", {}))
+        ("--fournisseur", {"default": None, "help": "limiter a un fournisseur (ex. openrouter, nous)"}),
+        ("--outils", {"action": "store_true",
+                      "help": "ne garder que les modeles dont le support des outils est etabli"}))
+    add("modele-choisir", "Choisir le modele global du catalogue (identifiant inconnu refuse)", ("modele", {}),
+        ("--outils", {"action": "store_true", "help": "exiger le support des appels d'outils"}))
+    add("modele-projet", "Choisir le modele d'un projet (les taches sans choix propre l'utilisent)",
+        ("project_id", ID), ("modele", {"nargs": "?", "default": None}),
+        ("--aucun", {"action": "store_true", "help": "retirer le choix du projet"}),
+        ("--outils", {"action": "store_true", "help": "exiger le support des appels d'outils"}))
+    add("modele-tache", "Choisir le modele d'une tache (il l'emporte sur le projet)",
+        ("task_id", ID), ("modele", {"nargs": "?", "default": None}),
+        ("--aucun", {"action": "store_true", "help": "retirer le choix de la tache"}),
+        ("--outils", {"action": "store_true", "help": "exiger le support des appels d'outils"}))
+    add("modele-effectif", "Modele qui s'applique a un projet ou a une tache, et d'ou il vient",
+        ("--projet", {"type": int, "default": None}), ("--tache", {"type": int, "default": None}))
     add("modeles-prix", "Prix en cache (par million de jetons) et leur date de recuperation",
         ("--modele", {"default": None, "help": "afficher un modele precis"}),
         ("--tous", {"action": "store_true", "help": "tous les modeles en cache"}))
@@ -295,6 +309,21 @@ def render_research(report: dict) -> str:
     return "\n".join(lignes)
 
 
+def cost_label(row: dict) -> str:
+    """Cout affiche : un appel a cout inconnu ne doit jamais ressembler a un appel gratuit.
+
+    Le cout inconnu est enregistre a 0 (convention du depot : 0 veut dire « non renseigne ») et
+    marque comme tel. S'il ne reste que des appels inconnus, la ligne le dit au lieu d'afficher 0.
+    """
+    inconnus = row.get("couts_inconnus") or 0
+    if inconnus and inconnus >= row["appels"]:
+        return i18n.t("cout_inconnu")
+    texte = f"{row['cout']:.4f}"
+    if inconnus:
+        texte += i18n.t("cout_inconnu_detail", n=inconnus)
+    return texte
+
+
 def price_line(row: dict) -> str:
     """Une ligne de prix : modele, entree / sortie par million, support des outils."""
     outils = i18n.t("modeles_marque_outils") if row["supports_tools"] else ""
@@ -302,41 +331,63 @@ def price_line(row: dict) -> str:
                   sortie=f"{row['price_out']:g}", outils=outils)
 
 
-def render_selection(ctx: Context) -> list[str]:
-    """Modele choisi, modele reellement configure, et base de prix en vigueur.
+PORTEE_KEYS = {
+    "tache": "modele_portee_tache",
+    "projet": "modele_portee_projet",
+    "choix": "modele_portee_choix",
+}
+OUTILS_KEYS = {True: "modele_outils_oui", False: "modele_outils_non", None: "modele_outils_inconnu"}
 
-    L'ecart entre les deux est affiche, jamais tu : un calcul de cout qui ne decrit pas
-    l'appel reel serait un chiffre faux presenté comme sur.
+
+def render_selection(ctx: Context, project_id: int | None = None,
+                     task_id: int | None = None) -> list[str]:
+    """Modele effectif, d'ou vient ce choix, ses prix et son support des outils.
+
+    Un seul modele repond a la question « qui appelle-t-on ? » : le choix le plus precis gagne
+    (tache, puis projet, puis choix global). Sans aucun choix, le fournisseur de .env reste la
+    regle, exactement comme avant. Les prix affiches sont ceux du modele effectif : un modele
+    sans prix en cache est annonce a cout inconnu, jamais a zero.
     """
-    chosen = model_catalog.selected_model(ctx.store)
-    lignes = [i18n.t("modeles_choisi", modele=chosen) if chosen else i18n.t("modeles_aucun_choisi")]
-    configured = settings.llm_model()
-    lignes.append(i18n.t("modeles_configure", modele=configured))
-    if chosen and chosen != configured:
-        lignes.append(i18n.t("modeles_ecart", modele=chosen))
-    basis = model_catalog.price_basis(ctx.store)
-    if basis["source"] == "catalogue":
-        lignes.append(i18n.t("modeles_base_catalogue", modele=basis["modele"], date=basis["date"]))
-    elif basis["source"] == "env":
-        lignes.append(i18n.t("modeles_base_env", entree=f"{basis['entree']:g}",
-                             sortie=f"{basis['sortie']:g}"))
+    found = model_catalog.resolve_for(ctx.store, project_id, task_id)
+    if found is None:
+        return [i18n.t("modele_effectif_aucun", modele=settings.llm_model(),
+                       fournisseur=os.environ.get("AI_COMMANDER_PROVIDER", "anthropic").strip().lower())]
+    portee, provider, model_id = found
+    lignes = [i18n.t("modele_effectif_titre", portee=i18n.t(PORTEE_KEYS.get(portee, portee)),
+                     modele=model_id, fournisseur=provider)]
+    row = ctx.store.get_model_price(model_id)
+    prices = model_catalog.prices_for(ctx.store, model_id)
+    if row and prices:
+        lignes.append(i18n.t("modele_prix_catalogue", entree=f"{prices[0]:g}", sortie=f"{prices[1]:g}",
+                             date=row["fetched_at"][:10]))
     else:
-        lignes.append(i18n.t("modeles_base_aucune"))
+        lignes.append(i18n.t("modele_prix_aucun"))
+    lignes.append(i18n.t(OUTILS_KEYS[model_catalog.tools_support(ctx.store, model_id)]))
     return lignes
 
 
-def render_models(ctx: Context, fournisseur: str | None = None) -> str:
-    """Liste du catalogue : fournisseurs, modeles, defaut, choix, prix deja en cache."""
+def render_models(ctx: Context, fournisseur: str | None = None, outils: bool = False) -> str:
+    """Liste du catalogue : fournisseurs, modeles, defaut, choix, prix deja en cache.
+
+    `outils` ne garde que les modeles dont le support des appels d'outils est etabli par les prix
+    en cache : c'est le filtre a utiliser avant de choisir un modele pour une tache qui en a besoin.
+    """
     catalog = model_catalog.load_catalog()
     lignes = [i18n.t("modeles_instantane", date=catalog.snapshot_at),
               i18n.t("modeles_entete", fournisseurs=len(catalog.providers), modeles=len(catalog.ids()))]
+    if outils:
+        lignes.append(i18n.t("modeles_filtre_outils"))
     chosen = model_catalog.selected_model(ctx.store)
     for name, provider in catalog.providers.items():
         if fournisseur and name != fournisseur:
             continue
+        entries = [e for e in provider.models
+                   if not outils or model_catalog.tools_support(ctx.store, e.id) is True]
+        if outils and not entries:
+            continue
         lignes.append(i18n.t("modeles_fournisseur", nom=provider.display_name or name,
-                             n=len(provider.models), defaut=provider.default or i18n.t("liste_vide")))
-        for entry in provider.models:
+                             n=len(entries), defaut=provider.default or i18n.t("liste_vide")))
+        for entry in entries:
             marques = i18n.t("modeles_marque_defaut") if entry.is_default else ""
             if entry.id == chosen:
                 marques += i18n.t("modeles_marque_choisi")
@@ -444,7 +495,8 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
         t = c.validate_task(args.task_id, args.force)
         print(i18n.t("tache_validee", id=t.id))
     elif cmd == "plan":
-        plan = planner.propose_plan(make_client(), c, args.project_id)
+        llm, modele = c.llm_for(args.project_id)
+        plan = planner.propose_plan(llm, c, args.project_id, model_id=modele)
         print(planner.render_plan(plan))
         print("\n" + i18n.t("plan_en_attente", projet=args.project_id))
     elif cmd == "plan-show":
@@ -498,7 +550,7 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
         print(i18n.t("budget_ligne", budget=budget, depense=f"{s['depense']:.4f}"))
         for u in store.usage_by_producer(args.project_id):
             print(i18n.t("cout_ligne", producteur=u["producteur"], appels=u["appels"],
-                         cout=f"{u['cout']:.4f}", estimes=u["estimes"],
+                         cout=cost_label(u), estimes=u["estimes"],
                          entree=u["tokens_in"], sortie=u["tokens_out"])
                   + (i18n.t("cout_tokens_estimes", n=u["tokens_estimes"]) if u["tokens_estimes"] else ""))
         par_mission = store.usage_by_mission(args.project_id)
@@ -511,16 +563,44 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
                     libelle = (f"  mission #{u['mission_id']} "
                                f"(tache #{u['tache_id']}, {u['producteur']})")
                 estimes = f", {u['estimes']} estime(s)" if u["estimes"] else ""
-                print(f"{libelle} : {u['cout']:.4f} ({u['appels']} appel(s){estimes})")
+                print(f"{libelle} : {cost_label(u)} ({u['appels']} appel(s){estimes})")
     elif cmd == "resources":
         print(render_report(producer_report(store, args.capability)))
     elif cmd == "modeles":
-        print(render_models(ctx, args.fournisseur))
+        print(render_models(ctx, args.fournisseur, args.outils))
     elif cmd == "modele-choisir":
-        fournisseur, entry = model_catalog.select(store, args.modele)
+        fournisseur, entry = model_catalog.select(store, args.modele, require_tools=args.outils)
         print(i18n.t("modele_choisi_ok", modele=entry.id, fournisseur=fournisseur))
-        if entry.id != settings.llm_model():
-            print(i18n.t("modeles_ecart", modele=entry.id))
+        print(i18n.t("modeles_routage"))
+    elif cmd == "modele-projet":
+        if args.aucun:
+            c.clear_model_for_project(args.project_id)
+            print(i18n.t("modele_retire_projet", projet=args.project_id))
+        elif args.modele:
+            fournisseur, modele = c.choose_model_for_project(args.project_id, args.modele, args.outils)
+            print(i18n.t("modele_projet_ok", projet=args.project_id, modele=modele,
+                         fournisseur=fournisseur))
+        else:
+            raise ValueError(i18n.t("err_modele_manquant"))
+    elif cmd == "modele-tache":
+        if args.aucun:
+            c.clear_model_for_task(args.task_id)
+            print(i18n.t("modele_retire_tache", tache=args.task_id))
+        elif args.modele:
+            fournisseur, modele = c.choose_model_for_task(args.task_id, args.modele, args.outils)
+            print(i18n.t("modele_tache_ok", tache=args.task_id, modele=modele, fournisseur=fournisseur))
+        else:
+            raise ValueError(i18n.t("err_modele_manquant"))
+    elif cmd == "modele-effectif":
+        if args.projet is None and args.tache is None:
+            raise ValueError(i18n.t("err_modele_cible"))
+        projet = args.projet
+        if args.tache is not None:
+            tache = store.get_task(args.tache)
+            if tache is None:
+                raise ValueError(i18n.t("err_tache_introuvable", id=args.tache))
+            projet = tache.project_id
+        print("\n".join(render_selection(ctx, projet, args.tache)))
     elif cmd == "modeles-prix":
         print(render_prices(ctx, args.modele, args.tous))
     elif cmd == "modeles-rafraichir":

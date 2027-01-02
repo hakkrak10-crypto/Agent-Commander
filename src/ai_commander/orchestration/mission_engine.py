@@ -1,8 +1,10 @@
 """Moteur de missions : brief, envoi autorise, collecte, corrections limitees."""
 from ai_commander import i18n
 from ai_commander.core.commander import Commander
+from ai_commander.core.criteria import parse_criteria
 from ai_commander.core.errors import BudgetExceeded, MissionLimitError, PermissionDenied, ProducerError, StopActive
 from ai_commander.core.models import Deliverable, Mission, MissionStatus, Project, Task, TaskStatus, ValidationStatus
+from ai_commander.integrations import model_catalog
 from ai_commander.integrations.llm import is_billable
 from ai_commander.intelligence.evaluation import correction_brief
 from ai_commander.producers.adapters import LLMProducer
@@ -36,6 +38,24 @@ class MissionEngine:
             f"Tache : {task.title}\nCriteres d'acceptation :\n{task.acceptance_criteria or '(aucun)'}"
         )
 
+    def _model_for(self, task: Task) -> str | None:
+        """Modele qui s'applique a cette tache, ou None (fournisseur de .env, comme avant).
+
+        Trois verifications avant de partir, chacune avec sa raison :
+        - le fournisseur du modele a un client ici (sinon refus, aucun appel invente) ;
+        - si la tache declare le critere « outils », le modele doit etre connu comme capable
+          d'appels d'outils : un modele sans outils echouerait en route, pas au depart ;
+        - les prix, eux, sont verifies juste apres par la regle du cout inconnu.
+        """
+        found = self.commander.model_for(task.project_id, task.id)
+        if found is None:
+            return None
+        _portee, provider, model_id = found
+        model_catalog.ensure_callable(provider, model_id)
+        if any(c.kind == "outils" for c in parse_criteria(task.acceptance_criteria)):
+            model_catalog.ensure_tools_supported(self.store, model_id)
+        return model_id
+
     def create_mission(self, task_id: int, producer_name: str) -> Mission:
         self.commander.ensure_running()
         task = self.store.get_task(task_id)
@@ -62,10 +82,18 @@ class MissionEngine:
             raise ValueError(f"La mission #{mission_id} ne peut pas etre envoyee (etat : {mission.status.value})")
         producer = self.store.get_producer(mission.producer_id)
         self.commander.require_permission(mission.project_id, send_action(producer.name))
-        adapter = self.registry.adapter_for(producer.name)
+        task = self.store.get_task(mission.task_id)
+        if task is None:
+            raise ValueError(i18n.t("err_tache_introuvable", id=mission.task_id))
+        # Le modele se resout au lancement, pas a la creation : le choix le plus recent gagne.
+        model_id = self._model_for(task) if producer.kind == "llm" else None
+        adapter = self.registry.adapter_for(producer.name, model_id)
         if isinstance(adapter, LLMProducer) and is_billable(adapter.llm):
-            # Aucune mission ne part sur un cout inconnu (prix non configures).
-            self.commander.ensure_known_cost(mission.project_id, f"mission #{mission_id} -> {producer.name}")
+            # Aucune mission ne part sur un cout inconnu : ni prix dans .env, ni prix en cache
+            # pour ce modele. Un modele sans prix n'emprunte pas ceux d'un autre fournisseur.
+            self.commander.ensure_known_cost(mission.project_id,
+                                             f"mission #{mission_id} -> {producer.name}",
+                                             model_id=model_id)
 
         if mission.attempt >= self.max_attempts:
             self.store.update_mission(mission_id, status=MissionStatus.BLOQUEE)
@@ -77,10 +105,11 @@ class MissionEngine:
         self.commander.ensure_budget(mission.project_id, producer.est_cost_per_call,
                                      f"mission #{mission_id} -> {producer.name}")
 
-        task = self.store.get_task(mission.task_id)
         attempt = mission.attempt + 1
         self.store.update_mission(mission_id, status=MissionStatus.ENVOYEE, attempt=attempt)
-        self.store.log_event(project.id, "mission_envoyee", f"#{mission_id} tentative {attempt} -> {producer.name}")
+        modele = f" (modele {model_id})" if model_id else ""
+        self.store.log_event(project.id, "mission_envoyee",
+                             f"#{mission_id} tentative {attempt} -> {producer.name}{modele}")
         try:
             result = adapter.send(MissionRequest(
                 mission.id, mission.brief, task.acceptance_criteria, should_stop=self.commander.is_stopped))
@@ -91,8 +120,12 @@ class MissionEngine:
 
         estimated = result.cost <= 0 and producer.est_cost_per_call > 0
         cost = producer.est_cost_per_call if estimated else result.cost
+        # Modele route sans prix en cache : le cout n'est pas 0, il est inconnu. Il est marque
+        # comme tel, pour qu'aucun total ne le fasse passer pour un appel gratuit.
+        inconnu = model_id is not None and self.commander.prices_for_model(model_id) is None
         self.store.add_usage(project.id, producer.id, mission_id, cost, estimated, result.tokens_in,
-                             result.tokens_out, tokens_estimated=result.tokens_estimated)
+                             result.tokens_out, tokens_estimated=result.tokens_estimated,
+                             cost_unknown=inconnu)
         deliverable_id = self.store.add_deliverable(mission_id, attempt, result.content, result.claimed_success)
         self.store.update_mission(mission_id, status=MissionStatus.RESULTAT_RECU)
         self.commander.set_task_status(task.id, TaskStatus.RESULTAT_RECU)

@@ -54,10 +54,13 @@ class LLMProducer:
         "demanderait de sortir de ce cadre."
     )
 
-    def __init__(self, llm: LLMClient, prices: Callable[[], tuple[float, float]] | None = None):
+    def __init__(self, llm: LLMClient, prices: Callable[[], tuple[float, float]] | None = None,
+                 model_id: str | None = None):
         self.llm = llm
-        # Prix en vigueur (catalogue pour le modele choisi, sinon .env). None : .env seulement.
+        # Prix en vigueur : ceux du modele route quand il y en a un, sinon .env.
         self.prices = prices
+        # Identifiant du catalogue quand l'appel part chez OpenRouter (None : fournisseur de .env).
+        self.model_id = model_id
 
     def send(self, request: MissionRequest) -> MissionResult:
         user = (

@@ -39,6 +39,16 @@
   `AI_COMMANDER_COST_APPROVAL_HOURS` heures (24 par defaut, `settings.cost_approval_hours`)
   et se renouvelle en reapprouvant ; un refus ne se perime pas. Une valeur de duree absente,
   nulle ou illisible garde 24 h.
+- Orchestrateur multi-modeles : un identifiant du catalogue est appele chez OpenRouter
+  (`integrations/llm.py`, `OpenRouterClient`, API compatible OpenAI, cle `OPENROUTER_API_KEY`).
+  Le choix le plus precis gagne : `model:task:<id>`, puis `model:project:<id>`, puis
+  `model:selected` (`model_catalog.resolve_for`), et le fournisseur de `.env` quand il n'y a aucun
+  choix. Il s'applique au producteur « llm », a la planification et a la discussion ; les autres
+  producteurs (kiro, muse, simule) ne parlent a aucun modele et ne changent pas. Le modele se
+  resout au lancement de la mission, pas a sa creation, et le journal enregistre lequel a servi.
+  Le cout se calcule avec les prix en cache de CE modele : un modele sans prix n'emprunte pas ceux
+  de `.env`, la regle du cout inconnu s'applique, et la depense est marquee `cost_unknown` dans
+  `usage_log` pour qu'aucun total ne la presente comme un appel gratuit.
 - Catalogue de modeles : la liste vient d'un instantane MIT du depot hermes-agent
   (`integrations/model-catalog.json`), date et jamais mis a jour tout seul ; les prix viennent de
   l'API OpenRouter, lus par la passerelle web (permission `acceder_web`) sur demande explicite, et
@@ -59,9 +69,16 @@
 - Le catalogue de modeles est un instantane date et partiel (92 identifiants sur deux fournisseurs) :
   il sert de liste et de garde-fou contre une faute de frappe, pas d'inventaire du fournisseur.
   Les prix couvrent ce qu'OpenRouter publie : ni remises, ni cache de prompt, ni paliers.
-- Le modele choisi dans le catalogue et le modele reellement appele (`AI_COMMANDER_MODEL`) peuvent
-  differer : `commander modeles` affiche l'ecart, et les prix de `.env` reprennent la main quand le
-  modele choisi n'a pas de prix en cache. Rien ne devine un prix.
+- Un modele du catalogue est appele par la passerelle OpenRouter, avec la cle `OPENROUTER_API_KEY` :
+  sans elle, un modele choisi est refuse au lancement (message explicite), et sans aucun choix les
+  fournisseurs de `.env` (Anthropic, Gemini) restent la regle. Aucun autre fournisseur n'a de client
+  ici : un identifiant qui ne ressortirait pas d'OpenRouter est refuse, jamais devine.
+- Le routage ne fait pas d'appels d'outils : le producteur « llm » demande une completion. Le
+  critere `outils` verifie que le modele choisi SAIT les porter (prix en cache), il ne les invente
+  pas. Une tache qui en depend encore d'un modele sans support est refusee au depart.
+- Le cout d'un modele sans prix en cache est inconnu, pas nul : il est enregistre a 0 avec le
+  marqueur `cost_unknown`, et `commander cost` affiche « cout inconnu » au lieu d'un zero. Le
+  budget, lui, compte ces appels pour 0 : c'est une limite connue, dite ici.
 - L'execution de code demande Linux avec bubblewrap. Sans `bwrap` fonctionnel (absent, ou espace de noms
   non privilegie bloque), elle est refusee : aucun repli sans isolation. Sous bwrap le noyau reste partage,
   ce n'est pas une machine virtuelle.

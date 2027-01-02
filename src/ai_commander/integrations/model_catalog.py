@@ -37,7 +37,12 @@ CATALOG_SNAPSHOT = "2027-01-02"          # date de la copie dans ce depot, pas c
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 PRICE_PROVIDER = "openrouter"
 SELECTED_KEY = "model:selected"
+PROJECT_KEY = "model:project:{id}"
+TASK_KEY = "model:task:{id}"
 SUGGESTIONS = 3
+# Fournisseurs pour lesquels ce depot a un client. Un modele d'un autre fournisseur est
+# refuse au lancement, avec la raison : mieux vaut un refus net qu'un appel invente.
+CALLABLE_PROVIDERS = ("openrouter",)
 
 
 class CatalogError(CommanderError):
@@ -170,15 +175,114 @@ def selected_model(store) -> str | None:
     return found[1] if found else None
 
 
-def select(store, model_id: str, catalog: Catalog | None = None) -> tuple[str, ModelEntry]:
-    """Choisit un modele du catalogue. Un identifiant inconnu est refuse (jamais devine)."""
-    provider, entry = resolve(model_id, catalog)
+def select(store, model_id: str, catalog: Catalog | None = None,
+           require_tools: bool = False) -> tuple[str, ModelEntry]:
+    """Choisit le modele global. Un identifiant inconnu est refuse (jamais devine)."""
+    provider, entry = _select_checked(store, model_id, catalog, require_tools)
     store.set_setting(SELECTED_KEY, f"{provider}|{entry.id}")
     return provider, entry
 
 
 def clear_selection(store) -> None:
     store.delete_setting(SELECTED_KEY)
+
+
+# ---- choix par tache et par projet
+def selected_for_project(store, project_id: int) -> tuple[str, str] | None:
+    raw = store.get_setting(PROJECT_KEY.format(id=project_id))
+    return _stored(raw)
+
+
+def selected_for_task(store, task_id: int) -> tuple[str, str] | None:
+    raw = store.get_setting(TASK_KEY.format(id=task_id))
+    return _stored(raw)
+
+
+def _stored(raw: str | None) -> tuple[str, str] | None:
+    if not raw or "|" not in raw:
+        return None
+    provider, _, model_id = raw.partition("|")
+    return (provider, model_id) if provider and model_id else None
+
+
+def select_for_project(store, project_id: int, model_id: str,
+                       catalog: Catalog | None = None, require_tools: bool = False) -> tuple[str, ModelEntry]:
+    provider, entry = _select_checked(store, model_id, catalog, require_tools)
+    store.set_setting(PROJECT_KEY.format(id=project_id), f"{provider}|{entry.id}")
+    return provider, entry
+
+
+def select_for_task(store, task_id: int, model_id: str,
+                    catalog: Catalog | None = None, require_tools: bool = False) -> tuple[str, ModelEntry]:
+    provider, entry = _select_checked(store, model_id, catalog, require_tools)
+    store.set_setting(TASK_KEY.format(id=task_id), f"{provider}|{entry.id}")
+    return provider, entry
+
+
+def clear_for_project(store, project_id: int) -> None:
+    store.delete_setting(PROJECT_KEY.format(id=project_id))
+
+
+def clear_for_task(store, task_id: int) -> None:
+    store.delete_setting(TASK_KEY.format(id=task_id))
+
+
+def _select_checked(store, model_id: str, catalog: Catalog | None,
+                    require_tools: bool) -> tuple[str, ModelEntry]:
+    provider, entry = resolve(model_id, catalog)
+    if require_tools:
+        ensure_tools_supported(store, entry.id)
+    return provider, entry
+
+
+def resolve_for(store, project_id: int | None = None,
+                task_id: int | None = None) -> tuple[str, str, str] | None:
+    """Modele qui s'applique : (portee, fournisseur, identifiant), ou None si aucun choix.
+
+    La regle tient en une ligne : la tache l'emporte sur le projet, le projet sur le choix
+    global. Aucun apprentissage, aucune ponderation : le choix le plus precis gagne.
+    """
+    if task_id is not None:
+        found = selected_for_task(store, task_id)
+        if found is not None:
+            provider, entry = resolve(found[1])
+            return "tache", provider, entry.id
+    if project_id is not None:
+        found = selected_for_project(store, project_id)
+        if found is not None:
+            provider, entry = resolve(found[1])
+            return "projet", provider, entry.id
+    found = selected(store)
+    if found is not None:
+        provider, entry = resolve(found[1])
+        return "choix", provider, entry.id
+    return None
+
+
+# ---- ce que le modele sait faire
+def ensure_callable(provider: str, model_id: str) -> None:
+    """Refuse un modele dont le fournisseur n'a pas de client ici (aucun appel invente)."""
+    if provider in CALLABLE_PROVIDERS:
+        return
+    raise CatalogError(i18n.t("err_fournisseur_sans_client", fournisseur=provider, modele=model_id))
+
+
+def tools_support(store, model_id: str) -> bool | None:
+    """Support des appels d'outils : True/False si les prix sont en cache, None si inconnu."""
+    row = store.get_model_price(model_id)
+    if row is None:
+        return None
+    return bool(row["supports_tools"])
+
+
+def ensure_tools_supported(store, model_id: str) -> None:
+    """Refuse un modele dont le support des outils est absent ou inconnu, avec la raison."""
+    support = tools_support(store, model_id)
+    if support is True:
+        return
+    if support is False:
+        raise CatalogError(i18n.t("err_modele_sans_outils", modele=model_id))
+    raise CatalogError(i18n.t("err_outils_inconnus", modele=model_id))
 
 
 # ---- prix reels (API OpenRouter, cache en base)
@@ -250,6 +354,17 @@ def prices_for(store, model_id: str) -> tuple[float, float] | None:
     if row and row["price_in"] > 0 and row["price_out"] > 0:
         return float(row["price_in"]), float(row["price_out"])
     return None
+
+
+def mission_prices(store, model_id: str) -> tuple[float, float]:
+    """Prix d'un appel route vers ce modele : ceux du cache, sinon (0, 0).
+
+    Jamais ceux de .env : ils decrivent le fournisseur par defaut, pas celui-ci. (0, 0) est la
+    convention du depot pour « prix non renseigne » : le cout reste inconnu, et la regle du cout
+    inconnu s'applique avant l'appel.
+    """
+    found = prices_for(store, model_id)
+    return found if found is not None else (0.0, 0.0)
 
 
 def effective_prices(store) -> tuple[float, float]:

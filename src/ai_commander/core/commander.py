@@ -1,5 +1,6 @@
 """Facade du CORE : applique les regles (dependances, autorisations, budget, arret) et tient le journal."""
 from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from ai_commander import i18n
 from ai_commander.config import settings
@@ -13,6 +14,9 @@ from ai_commander.core.models import (
 from ai_commander.integrations import model_catalog
 from ai_commander.memory.memory_service import MemoryService
 from ai_commander.memory.project_store import ProjectStore
+
+if TYPE_CHECKING:  # annotation seulement : l'import reel se fait dans `llm_for` (tests qui le remplacent)
+    from ai_commander.integrations.llm import LLMClient
 
 MODES = ("assiste", "autorise")
 COST_ACTION = "cout_inconnu"
@@ -354,6 +358,63 @@ class Commander:
         self.store.log_event(project_id, "action_refusee", action)
         raise PermissionDenied(i18n.t("err_permission", action=action, projet=project_id))
 
+    # ---- modeles : le choix le plus precis gagne (tache, puis projet, puis choix global)
+    def model_for(self, project_id: int | None = None,
+                  task_id: int | None = None) -> tuple[str, str, str] | None:
+        """(portee, fournisseur, identifiant) du modele qui s'applique, ou None.
+
+        Aucun choix nulle part : le fournisseur de .env (Anthropic ou Gemini) reste la regle,
+        exactement comme avant. Le choix ne route que les producteurs « llm » et les appels de
+        planification et de discussion : il ne transforme pas les autres producteurs.
+        """
+        return model_catalog.resolve_for(self.store, project_id, task_id)
+
+    def choose_model_for_project(self, project_id: int, model_id: str,
+                                 require_tools: bool = False) -> tuple[str, str]:
+        self._project(project_id)
+        provider, entry = model_catalog.select_for_project(self.store, project_id, model_id,
+                                                           require_tools=require_tools)
+        self.store.log_event(project_id, "modele_projet", f"{entry.id} ({provider})")
+        return provider, entry.id
+
+    def clear_model_for_project(self, project_id: int) -> None:
+        self._project(project_id)
+        model_catalog.clear_for_project(self.store, project_id)
+        self.store.log_event(project_id, "modele_projet_retire", "")
+
+    def choose_model_for_task(self, task_id: int, model_id: str,
+                              require_tools: bool = False) -> tuple[str, str]:
+        task = self._task(task_id)
+        provider, entry = model_catalog.select_for_task(self.store, task_id, model_id,
+                                                        require_tools=require_tools)
+        self.store.log_event(task.project_id, "modele_tache", f"#{task_id} {entry.id} ({provider})")
+        return provider, entry.id
+
+    def clear_model_for_task(self, task_id: int) -> None:
+        task = self._task(task_id)
+        model_catalog.clear_for_task(self.store, task_id)
+        self.store.log_event(task.project_id, "modele_tache_retire", f"#{task_id}")
+
+    def prices_for_model(self, model_id: str) -> tuple[float, float] | None:
+        """Prix en cache pour ce modele, ou None : un appel route n'herite jamais des prix de .env."""
+        return model_catalog.prices_for(self.store, model_id)
+
+    def llm_for(self, project_id: int | None = None,
+                task_id: int | None = None) -> tuple["LLMClient", str | None]:
+        """Client reellement appele et identifiant du modele (None : fournisseur de .env).
+
+        Un modele du catalogue part chez OpenRouter avec SON identifiant. Sans choix, le client
+        de .env reprend la main : Anthropic et Gemini continuent de fonctionner comme avant.
+        """
+        from ai_commander.integrations.llm import OpenRouterClient, make_client
+
+        found = self.model_for(project_id, task_id)
+        if found is None:
+            return make_client(), None
+        _scope, provider, model_id = found
+        model_catalog.ensure_callable(provider, model_id)
+        return OpenRouterClient(model=model_id), model_id
+
     # ---- prix : la table du catalogue pour le modele choisi, sinon .env
     def current_prices(self) -> tuple[float, float]:
         """Prix utilises par le calcul de cout : (entree, sortie) par million de jetons.
@@ -364,7 +425,14 @@ class Commander:
         """
         return model_catalog.effective_prices(self.store)
 
-    def prices_known(self) -> bool:
+    def prices_known(self, model_id: str | None = None) -> bool:
+        """Cout connu : pour un modele donne, ses prix en cache ; sans modele, la regle d'avant.
+
+        Un modele du catalogue sans prix en cache n'emprunte pas ceux de .env : ils decrivent un
+        autre fournisseur. Son cout est inconnu, et la regle du cout inconnu s'applique.
+        """
+        if model_id is not None:
+            return model_catalog.prices_for(self.store, model_id) is not None
         return model_catalog.prices_known(self.store)
 
     def cost_decision(self, project_id: int) -> tuple[bool | None, int | None, bool]:
@@ -387,7 +455,8 @@ class Commander:
             return None, auth.id, True
         return None, None, False
 
-    def ensure_known_cost(self, project_id: int, what: str = "action facturee") -> None:
+    def ensure_known_cost(self, project_id: int, what: str = "action facturee",
+                          model_id: str | None = None) -> None:
         """Prix non configures : un avertissement unique, puis blocage jusqu'a approbation explicite.
 
         Decision de l'utilisateur (2 janvier 2027) : aucune action facturee ne demarre sur un cout
@@ -396,7 +465,7 @@ class Commander:
         et expire au bout de AI_COMMANDER_COST_APPROVAL_HOURS heures (24 par defaut) :
         reapprouver la renouvelle.
         """
-        if self.prices_known():
+        if self.prices_known(model_id):
             return
         decision, auth_id, expired = self.cost_decision(project_id)
         if decision is True:
@@ -415,8 +484,12 @@ class Commander:
                                  f"approbation #{auth_id} expiree, autorisation #{auth.id} demandee")
             raise CostUnknown(i18n.t("err_cout_inconnu_expire", id=auth.id,
                                      heures=_hours_label(settings.cost_approval_hours())))
+        detail = what if model_id is None else f"{what} (modele {model_id}, prix non recupere)"
         self.store.log_event(project_id, "cout_inconnu_avertissement",
-                             f"{what} : prix non configures, autorisation #{auth.id} demandee")
+                             f"{detail} : prix non configures, autorisation #{auth.id} demandee")
+        if model_id is not None:
+            raise CostUnknown(i18n.t("err_cout_inconnu_modele", modele=model_id, quoi=what,
+                                     id=auth.id, heures=_hours_label(settings.cost_approval_hours())))
         raise CostUnknown(i18n.t("err_cout_inconnu_avertissement", quoi=what, id=auth.id,
                                  heures=_hours_label(settings.cost_approval_hours())))
 

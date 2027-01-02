@@ -97,7 +97,8 @@ CREATE TABLE IF NOT EXISTS usage_log (
     tokens_in INTEGER NOT NULL DEFAULT 0,
     tokens_out INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    tokens_estimated INTEGER NOT NULL DEFAULT 0
+    tokens_estimated INTEGER NOT NULL DEFAULT 0,
+    cost_unknown INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
@@ -189,7 +190,7 @@ class ProjectStore:
             pending = "budget" not in cols
         if not pending and "usage_log" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
-            pending = "tokens_estimated" not in cols
+            pending = not {"tokens_estimated", "cost_unknown"} <= cols
         if not pending and "authorizations" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
             pending = "revoked_at" not in cols
@@ -215,6 +216,8 @@ class ProjectStore:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
         if "tokens_estimated" not in cols:
             self.conn.execute("ALTER TABLE usage_log ADD COLUMN tokens_estimated INTEGER NOT NULL DEFAULT 0")
+        if "cost_unknown" not in cols:
+            self.conn.execute("ALTER TABLE usage_log ADD COLUMN cost_unknown INTEGER NOT NULL DEFAULT 0")
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
         if "revoked_at" not in cols:
             self.conn.execute("ALTER TABLE authorizations ADD COLUMN revoked_at TEXT")
@@ -506,12 +509,14 @@ class ProjectStore:
     # ---- consommation et couts
     def add_usage(self, project_id: int, producer_id: int | None, mission_id: int | None,
                   cost: float, estimated: bool, tokens_in: int = 0, tokens_out: int = 0,
-                  tokens_estimated: bool = False) -> None:
+                  tokens_estimated: bool = False, cost_unknown: bool = False) -> None:
+        """`cost_unknown` : le prix du modele n'etait pas connu. Le cout enregistre vaut 0 par
+        convention, mais il ne doit jamais s'afficher comme un appel gratuit."""
         self._insert(
             "INSERT INTO usage_log (project_id, producer_id, mission_id, cost, estimated, tokens_in, tokens_out, "
-            "created_at, tokens_estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "created_at, tokens_estimated, cost_unknown) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (project_id, producer_id, mission_id, cost, int(estimated), tokens_in, tokens_out, now_iso(),
-             int(tokens_estimated)),
+             int(tokens_estimated), int(cost_unknown)),
         )
 
     def total_spent(self, project_id: int) -> float:
@@ -524,7 +529,8 @@ class ProjectStore:
         rows = self.conn.execute(
             "SELECT COALESCE(p.name, '(planification)') AS producteur, COUNT(*) AS appels, "
             "SUM(u.cost) AS cout, SUM(u.estimated) AS estimes, SUM(u.tokens_in) AS tokens_in, "
-            "SUM(u.tokens_out) AS tokens_out, SUM(u.tokens_estimated) AS tokens_estimes "
+            "SUM(u.tokens_out) AS tokens_out, SUM(u.tokens_estimated) AS tokens_estimes, "
+            "SUM(u.cost_unknown) AS couts_inconnus "
             "FROM usage_log u LEFT JOIN producers p ON p.id = u.producer_id "
             "WHERE u.project_id = ? GROUP BY u.producer_id ORDER BY u.producer_id", (project_id,)
         ).fetchall()
@@ -536,7 +542,8 @@ class ProjectStore:
             "SELECT u.mission_id AS mission_id, m.task_id AS tache_id, "
             "COALESCE(p.name, '(aucun)') AS producteur, COUNT(*) AS appels, "
             "SUM(u.cost) AS cout, SUM(u.estimated) AS estimes, "
-            "SUM(u.tokens_in) AS tokens_in, SUM(u.tokens_out) AS tokens_out "
+            "SUM(u.tokens_in) AS tokens_in, SUM(u.tokens_out) AS tokens_out, "
+            "SUM(u.cost_unknown) AS couts_inconnus "
             "FROM usage_log u LEFT JOIN producers p ON p.id = u.producer_id "
             "LEFT JOIN missions m ON m.id = u.mission_id "
             "WHERE u.project_id = ? GROUP BY u.mission_id "
