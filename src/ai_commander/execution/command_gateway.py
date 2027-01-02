@@ -32,8 +32,13 @@ class CommandGateway:
         except SandboxError as exc:
             self.commander.store.log_event(project_id, "commande_refusee", f"{label} ({exc})")
             raise
+        detail = ""
+        if result.timed_out:
+            detail = " (delai depasse)"
+        elif result.limit_reached:
+            detail = f" ({result.limit_text})"
         self.commander.store.log_event(
             project_id, "commande_terminee",
-            f"{label} -> code {result.returncode}{' (delai depasse)' if result.timed_out else ''}",
+            f"{label} -> code {result.returncode}{detail}",
         )
         return result

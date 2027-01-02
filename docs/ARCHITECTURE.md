@@ -6,7 +6,7 @@
 | Planification (strategie + taches, memoire pertinente en donnees) | `intelligence/planner.py` |
 | Missions, tentatives, budget, autopilot (mode autorise) | `orchestration/mission_engine.py` |
 | Registre et adaptateurs : simulated, llm (Anthropic/Gemini), kiro, muse | `producers/`, `integrations/llm.py` |
-| Execution controlee (bubblewrap obligatoire, liste blanche, reseau coupe, dossier par livrable ; refusee sans bwrap) | `execution/sandbox.py`, `execution/command_gateway.py` |
+| Execution controlee (bubblewrap obligatoire, liste blanche, reseau coupe, dossier par livrable, plafonds processus et disque ; refusee sans bwrap) | `execution/sandbox.py`, `execution/command_gateway.py`, `docs/SPEC-BAC-A-SABLE-LIMITES.md` |
 | Verification (criteres automatiques, multi-fichier, jamais « certifie ») | `intelligence/evaluation.py`, `core/criteria.py`, `core/multifile.py` |
 | Memoire intelligente (6 categories, provenance, fiabilite, expiration) | `memory/memory_service.py`, `memory/project_store.py` |
 | Lecture web securisee et verification des affirmations (SSRF, redirections, texte masque) | `integrations/web.py`, `intelligence/research.py`, `knowledge/web_pages.py` |
@@ -48,9 +48,14 @@
 `envoyer_mission:<producteur>`, `executer_commande`. Categories permanentes : mêmes noms, `*` final = joker.
 
 ## Limites connues (honnetes)
-- L'execution de code demande Linux avec bubblewrap. Sans `bwrap` fonctionnel (absent, ou espace de noms
-  non privilegie bloque), elle est refusee : aucun repli sans isolation. Sous bwrap le noyau reste partage,
-  ce n'est pas une machine virtuelle.
+- L'execution de code demande Linux avec bubblewrap, version 0.8 ou plus recente (option `--size` du tmpfs).
+  Sans `bwrap` fonctionnel (absent, trop ancien, ou espace de noms non privilegie bloque), elle est refusee :
+  aucun repli sans isolation. Sous bwrap le noyau reste partage, ce n'est pas une machine virtuelle.
+- Les plafonds de processus et d'espace disque sont tenus par un chien de garde qui mesure l'arbre lance et
+  le dossier visible. Ce ne sont pas des cgroups : il n'y a pas de plafond noyau par arbre (`RLIMIT_NPROC`
+  compte par utilisateur, pas par arbre), pas de limite de memoire residente pour l'arbre entier, et le plafond
+  disque est un seuil de coupure mesure toutes les 10 ms, pas un quota. Le detail et les limites assumees sont
+  dans `docs/SPEC-BAC-A-SABLE-LIMITES.md`.
 - Kiro est lance avec `--trust-all-tools` : ses outils ne sont pas limites par le bac a sable d'AI COMMANDER.
   Le controle repose sur la machine cloud pilotee par Muse et sur l'autorisation `envoyer_mission:kiro`.
 - Le rappel de memoire n'utilise pas d'embeddings (aucune dependance) : mots communs + projet + recence + fiabilite.
