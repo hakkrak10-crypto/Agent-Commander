@@ -136,6 +136,16 @@ class SandboxEscapeTest(unittest.TestCase):
             self.assertFalse(result.ok)
             self.assertNotIn("SECRET-FACTICE", result.stdout)
 
+    def test_script_cannot_modify_another_deliverable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sb = Sandbox(Path(tmp) / "ws")
+            if not sb.isolated:
+                self.skipTest("bwrap indisponible sur cette machine")
+            sb.write_file("d1/a.py", "original")
+            sb.write_file("d2/b.py", "open('d1/a.py', 'w').write('modifie')")
+            sb.run(["python3", "d2/b.py"])
+            self.assertEqual((sb.workspace / "d1/a.py").read_text(), "original")
+
 
 if __name__ == "__main__":
     unittest.main()

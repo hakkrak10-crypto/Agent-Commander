@@ -10,6 +10,7 @@ import re
 import shutil
 import resource
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,10 +65,24 @@ class Sandbox:
                 cmd += ["--ro-bind", d, d]
         cmd += ["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
                 "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
-                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-                "--bind", str(self.workspace), str(self.workspace),
+                "--proc", "/proc", "--dev", "/dev", "--size", str(64 * 1024 * 1024), "--tmpfs", "/tmp",
+                "--bind", str(self._visible(argv)), str(self._visible(argv)),
                 "--chdir", str(self.workspace), "--"]
         return cmd + list(argv)
+
+    def _visible(self, argv: list[str]) -> Path:
+        """Seul dossier expose : le sous-dossier du script execute (un par livrable)."""
+        if len(argv) > 1:
+            script = (self.workspace / argv[1]).resolve()
+            if script.is_file() and self.workspace in script.parents:
+                parts = script.relative_to(self.workspace).parts
+                if len(parts) > 1:
+                    return self.workspace / parts[0]
+        return self.workspace
+
+    def _read_head(self, handle) -> str:
+        handle.seek(0)
+        return _to_text(handle.read(self.max_output * 4))[: self.max_output]
 
     def _probe_isolation(self) -> bool:
         if not self._bwrap:
@@ -138,19 +153,20 @@ class Sandbox:
         if not self.isolated:
             raise SandboxError("Isolation indisponible : installe bubblewrap (bwrap). Execution refusee.")
         start = time.monotonic()
-        try:
-            real_argv = self._wrap(argv)
-            proc = subprocess.run(
-                real_argv, cwd=self.workspace, env=env, capture_output=True, timeout=self.timeout,
-                shell=False, preexec_fn=self._limits(),
+        # Sorties ecrites sur disque (bornees par RLIMIT_FSIZE), jamais toutes en memoire.
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            try:
+                code = subprocess.run(
+                    self._wrap(argv), cwd=self.workspace, env=env, stdout=out, stderr=err,
+                    timeout=self.timeout, shell=False, preexec_fn=self._limits(),
+                ).returncode
+                timed_out = False
+            except subprocess.TimeoutExpired:
+                code, timed_out = None, True
+            except FileNotFoundError as exc:
+                raise SandboxError(f"Commande introuvable : {argv[0]}") from exc
+            return ExecResult(
+                argv=list(argv), returncode=code,
+                stdout=self._read_head(out), stderr=self._read_head(err),
+                timed_out=timed_out, duration=round(time.monotonic() - start, 2),
             )
-            code, out, err, timed_out = proc.returncode, proc.stdout, proc.stderr, False
-        except subprocess.TimeoutExpired as exc:
-            code, out, err, timed_out = None, exc.stdout, exc.stderr, True
-        except FileNotFoundError as exc:
-            raise SandboxError(f"Commande introuvable : {argv[0]}") from exc
-        return ExecResult(
-            argv=list(argv), returncode=code,
-            stdout=_to_text(out)[: self.max_output], stderr=_to_text(err)[: self.max_output],
-            timed_out=timed_out, duration=round(time.monotonic() - start, 2),
-        )

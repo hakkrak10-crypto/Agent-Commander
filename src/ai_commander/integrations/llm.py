@@ -108,7 +108,10 @@ class GeminiClient:
             raise LLMError(f"API Gemini : HTTP {exc.code} {detail}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise LLMError(f"API Gemini injoignable : {exc}") from exc
-        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        candidates = data.get("candidates")
+        if not candidates:
+            raise LLMError("API Gemini : reponse sans contenu (aucun candidat)")
+        parts = candidates[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts)
         usage = data.get("usageMetadata", {})
         return LLMResponse(text, usage.get("promptTokenCount", 0),
