@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifications.autorise(this)) {
             demandeNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (!Settings(this).configure && savedInstanceState == null) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
     }
 
     override fun onResume() {
@@ -49,7 +52,7 @@ class MainActivity : AppCompatActivity() {
         if (Settings(this).configure) {
             charger()
         } else {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            montrerConfigurationRequise()
         }
     }
 
@@ -95,6 +98,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Premier lancement : on dit quoi faire au lieu de renvoyer l'ecran de reglages en boucle. */
+    private fun montrerConfigurationRequise() {
+        adaptateur.submitList(emptyList())
+        sousTitre(0)
+        binding.chargement.visibility = View.GONE
+        binding.file.visibility = View.GONE
+        binding.erreur.visibility = View.GONE
+        binding.vide.visibility = View.VISIBLE
+        binding.titreVide.text = "Serveur non configure"
+        binding.texteVide.text =
+            "Renseigne l'adresse du serveur et le jeton dans Reglages (menu en haut a droite)."
+    }
+
     private fun sousTitre(total: Int) {
         supportActionBar?.subtitle = when (total) {
             0 -> getString(R.string.rien_a_valider)
@@ -109,6 +125,10 @@ class MainActivity : AppCompatActivity() {
         binding.vide.visibility = if (vide) View.VISIBLE else View.GONE
         binding.erreur.visibility = if (erreur != null) View.VISIBLE else View.GONE
         binding.texteErreur.text = erreur.orEmpty()
+        if (vide) {
+            binding.titreVide.text = getString(R.string.rien_a_valider)
+            binding.texteVide.text = getString(R.string.rien_a_valider_aide)
+        }
     }
 
     private fun ouvrir(item: InboxItem) {

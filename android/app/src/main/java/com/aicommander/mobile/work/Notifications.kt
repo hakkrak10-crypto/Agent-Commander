@@ -11,7 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.aicommander.mobile.MainActivity
+import com.aicommander.mobile.ui.MainActivity
 import com.aicommander.mobile.R
 import com.aicommander.mobile.data.Settings
 
