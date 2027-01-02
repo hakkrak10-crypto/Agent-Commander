@@ -199,12 +199,15 @@ def registered_ids(store) -> list[str]:
 
 def register(store, model_id: str, provider: str = PRICE_PROVIDER,
              price_in: float | None = None, price_out: float | None = None,
-             supports_tools: bool | None = None) -> dict:
+             supports_tools: bool | None = None, free: bool = False) -> dict:
     """Enregistre un modele a la main : identifiant, fournisseur, prix et outils facultatifs.
 
     Un fournisseur sans client ici est refuse (aucun appel ne pourrait partir). Un identifiant
     deja present dans l'instantane est refuse aussi : il s'y trouve deja, avec ses prix reels.
-    Un prix a 0 n'est pas un prix : il compte comme « non renseigne ».
+
+    `free=True` est une declaration explicite : le modele est gratuit, prix 0 connus. Sans elle,
+    un prix declare a 0 reste « non renseigne » (un 0 de declaration n'est pas un prix publie),
+    et le modele est a cout inconnu. Les deux cas ne se confondent jamais.
     """
     cleaned = (model_id or "").strip()
     if not cleaned:
@@ -214,11 +217,13 @@ def register(store, model_id: str, provider: str = PRICE_PROVIDER,
     ensure_callable(provider, cleaned)
     if load_catalog().find(cleaned) is not None:
         raise CatalogError(i18n.t("err_modele_deja_instantane", modele=cleaned))
+    if free and (price_in is not None or price_out is not None):
+        raise CatalogError(i18n.t("err_gratuit_et_prix"))
     if (price_in is None) != (price_out is None):
         raise CatalogError(i18n.t("err_prix_incomplet"))
-    entree = _per_million_declared(price_in)
-    sortie = _per_million_declared(price_out)
-    store.add_custom_model(cleaned, provider, entree, sortie, supports_tools)
+    entree = 0.0 if free else _per_million_declared(price_in)
+    sortie = 0.0 if free else _per_million_declared(price_out)
+    store.add_custom_model(cleaned, provider, entree, sortie, supports_tools, free=free)
     return store.get_custom_model(cleaned)
 
 
@@ -255,7 +260,11 @@ def resolve_known(store, model_id: str, catalog: Catalog | None = None) -> tuple
 def declared_prices(store, model_id: str) -> tuple[float, float] | None:
     """Prix declares a la main pour ce modele, ou None."""
     row = store.get_custom_model(model_id)
-    if row is None or row["price_in"] is None or row["price_out"] is None:
+    if row is None:
+        return None
+    if row["free"]:
+        return (0.0, 0.0)        # declare gratuit : un prix connu, qui vaut 0
+    if row["price_in"] is None or row["price_out"] is None:
         return None
     if row["price_in"] <= 0 or row["price_out"] <= 0:
         return None
@@ -347,6 +356,9 @@ def is_free(store, model_id: str) -> bool:
 
     Un modele sans prix n'est pas gratuit : il n'a pas de ligne, et son cout est inconnu.
     """
+    custom = store.get_custom_model(model_id)
+    if custom is not None and custom["free"]:
+        return True
     row = store.get_model_price(model_id)
     return bool(row and row["free"])
 

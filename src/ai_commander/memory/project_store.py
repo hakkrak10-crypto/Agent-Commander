@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS custom_models (
     price_in REAL,
     price_out REAL,
     supports_tools INTEGER,
+    free INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS model_prices (
@@ -199,6 +200,9 @@ class ProjectStore:
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
+        if not pending and "custom_models" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(custom_models)")}
+            pending = "free" not in cols
         if not pending and "model_prices" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
             pending = "free" not in cols
@@ -235,6 +239,9 @@ class ProjectStore:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
         if "free" not in cols:
             self.conn.execute("ALTER TABLE model_prices ADD COLUMN free INTEGER NOT NULL DEFAULT 0")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(custom_models)")}
+        if "free" not in cols:
+            self.conn.execute("ALTER TABLE custom_models ADD COLUMN free INTEGER NOT NULL DEFAULT 0")
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
         if "revoked_at" not in cols:
             self.conn.execute("ALTER TABLE authorizations ADD COLUMN revoked_at TEXT")
@@ -293,15 +300,21 @@ class ProjectStore:
 
     # ---- modeles enregistres a la main (hors instantane)
     def add_custom_model(self, model_id: str, provider: str, price_in: float | None,
-                         price_out: float | None, supports_tools: bool | None) -> None:
-        """Enregistre ou met a jour un modele declare par l'utilisateur."""
+                         price_out: float | None, supports_tools: bool | None,
+                         free: bool = False) -> None:
+        """Enregistre ou met a jour un modele declare par l'utilisateur.
+
+        `free` est une declaration explicite : le modele est gratuit, distinct d'un modele dont
+        les prix ne sont pas renseignes.
+        """
         self._exec(
-            "INSERT INTO custom_models (model_id, provider, price_in, price_out, supports_tools, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(model_id) DO UPDATE SET"
+            "INSERT INTO custom_models (model_id, provider, price_in, price_out, supports_tools,"
+            " free, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(model_id) DO UPDATE SET"
             " provider = excluded.provider, price_in = excluded.price_in,"
-            " price_out = excluded.price_out, supports_tools = excluded.supports_tools",
+            " price_out = excluded.price_out, supports_tools = excluded.supports_tools,"
+            " free = excluded.free",
             (model_id, provider, price_in, price_out,
-             None if supports_tools is None else int(supports_tools), now_iso()),
+             None if supports_tools is None else int(supports_tools), int(free), now_iso()),
         )
 
     def get_custom_model(self, model_id: str) -> dict | None:

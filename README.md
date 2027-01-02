@@ -239,7 +239,8 @@ Un modele absent de l'instantane s'enregistre a la main, avec ce que tu sais de 
 
 Les prix et le support des outils sont facultatifs : sans prix, le modele reste a cout inconnu et la
 regle s'applique ; sans support declare, il est « inconnu » et refuse sur une tache qui exige des
-outils. Il est marque comme enregistre a la main, distinct de l'instantane, et se choisit comme les
+outils. `--gratuit` declare un modele gratuit (prix 0 connus, aucune approbation) : c'est une
+declaration explicite, distincte d'un prix a 0 laisse « non renseigne ». Il est marque comme enregistre a la main, distinct de l'instantane, et se choisit comme les
 autres. Un fournisseur sans client ici est refuse, et un identifiant deja dans l'instantane aussi.
 
 Le cout se calcule avec les prix en cache de ce modele. Un modele sans prix en cache n'emprunte pas
@@ -620,7 +621,7 @@ Modeles et prix :
 | `modele-projet <projet> <id> [--aucun] [--outils]` | modele d'un projet : les taches sans choix propre l'utilisent |
 | `modele-tache <tache> <id> [--aucun] [--outils]` | modele d'une tache : il l'emporte sur le projet |
 | `modele-effectif --projet <id> \| --tache <id>` | modele qui s'applique, sa portee, ses prix et son support des outils |
-| `modele-ajouter <id> [--fournisseur] [--prix-entree] [--prix-sortie] [--outils\|--sans-outils]` | enregistre a la main un modele hors instantane |
+| `modele-ajouter <id> [--fournisseur] [--prix-entree] [--prix-sortie] [--outils\|--sans-outils] [--gratuit]` | enregistre a la main un modele hors instantane |
 | `modele-retirer <id>` | retire un modele enregistre a la main |
 | `modeles-prix [--modele <id>] [--tous]` | prix en cache (par million de jetons) et leur date de recuperation |
 | `modeles-rafraichir <projet>` | lit les prix chez OpenRouter et les met en cache (permission `acceder_web`, lecture explicite) |

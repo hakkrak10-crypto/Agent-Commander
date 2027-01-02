@@ -117,7 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
         ("--prix-entree", {"type": float, "default": None, "help": "prix d'entree par million de jetons"}),
         ("--prix-sortie", {"type": float, "default": None, "help": "prix de sortie par million de jetons"}),
         ("--outils", {"action": "store_true", "help": "le modele supporte les appels d'outils"}),
-        ("--sans-outils", {"action": "store_true", "help": "le modele ne les supporte pas"}))
+        ("--sans-outils", {"action": "store_true", "help": "le modele ne les supporte pas"}),
+        ("--gratuit", {"action": "store_true",
+                       "help": "le modele est gratuit (prix 0 connus, pas « non renseigne »)"}))
     add("modele-retirer", "Retirer un modele enregistre a la main", ("modele", {}))
     add("modeles-prix", "Prix en cache (par million de jetons) et leur date de recuperation",
         ("--modele", {"default": None, "help": "afficher un modele precis"}),
@@ -424,7 +426,9 @@ def render_models(ctx: Context, fournisseur: str | None = None, outils: bool = F
         lignes.append(i18n.t("modeles_enregistres_entete"))
         for ligne in enregistres:
             marques = i18n.t("modeles_marque_choisi") if ligne["model_id"] == chosen else ""
-            if ligne["price_in"] and ligne["price_out"]:
+            if ligne["free"]:
+                marques += i18n.t("modeles_marque_gratuit")
+            elif ligne["price_in"] and ligne["price_out"]:
                 marques += i18n.t("modeles_marque_prix", entree=f"{ligne['price_in']:g}",
                                   sortie=f"{ligne['price_out']:g}", date=ligne["created_at"][:10])
             if ligne["supports_tools"]:
@@ -628,7 +632,8 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
             raise ValueError(i18n.t("err_outils_contradictoires"))
         outils = True if args.outils else (False if args.sans_outils else None)
         ligne = model_catalog.register(store, args.modele, args.fournisseur,
-                                       args.prix_entree, args.prix_sortie, outils)
+                                       args.prix_entree, args.prix_sortie, outils,
+                                       free=args.gratuit)
         print(i18n.t("modele_ajoute", modele=ligne["model_id"], fournisseur=ligne["provider"]))
         if ligne["price_in"] is None:
             print(i18n.t("modele_prix_aucun"))

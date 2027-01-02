@@ -59,6 +59,8 @@
   `custom_models` (identifiant, fournisseur, prix facultatifs, support des outils facultatif).
   `modele-ajouter` / `modele-retirer`. Leurs prix declares passent avant ceux recuperes pour ce
   modele ; sans prix ils restent a cout inconnu, et sans support declare les outils sont « inconnus ».
+  `--gratuit` est une declaration explicite (prix 0 connus, colonne `free`) : un prix declare a 0
+  sans cette option reste « non renseigne », donc cout inconnu.
   Un fournisseur sans client est refuse, comme un identifiant deja present dans l'instantane.
 - Catalogue de modeles : la liste vient d'un instantane MIT du depot hermes-agent
   (`integrations/model-catalog.json`), date et jamais mis a jour tout seul ; les prix viennent de

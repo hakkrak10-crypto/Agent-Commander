@@ -483,6 +483,35 @@ class ModelesEnregistresTests(Base):
             self.envoyer(1)
         self.assertEqual(self.counter["n"], 0)
 
+    def test_un_modele_declare_gratuit_ne_demande_aucune_approbation(self):
+        mc.register(self.store, "mon-fournisseur/gratuit", "openrouter", supports_tools=True, free=True)
+        self.assertTrue(mc.is_free(self.store, "mon-fournisseur/gratuit"))
+        self.assertTrue(self.cmd.prices_known("mon-fournisseur/gratuit"))
+        tache = self.tache("gratuite")
+        self.cmd.choose_model_for_task(tache, "mon-fournisseur/gratuit")
+        self.envoyer(1)                                   # aucune CostUnknown
+        self.assertEqual(self.modeles_envoyes(), ["mon-fournisseur/gratuit"])
+        usage = self.store.usage_by_producer(self.p.id)[0]
+        self.assertEqual((usage["cout"], usage["couts_inconnus"]), (0.0, 0))
+        listing = render_models(SimpleNamespace(store=self.store))
+        self.assertIn(i18n.t("modeles_marque_gratuit").strip(), listing)
+        self.assertIn(i18n.t("modele_prix_gratuit")[:20],
+                      "\n".join(render_selection(SimpleNamespace(store=self.store), self.p.id, tache)))
+
+    def test_un_prix_declare_a_zero_sans_gratuit_reste_non_renseigne(self):
+        mc.register(self.store, "mon-fournisseur/zero", "openrouter", 0, 0)
+        self.assertFalse(mc.is_free(self.store, "mon-fournisseur/zero"))
+        self.assertIsNone(mc.prices_for(self.store, "mon-fournisseur/zero"))
+        self.cmd.choose_model_for_task(self.tache("zero"), "mon-fournisseur/zero")
+        with self.assertRaises(CostUnknown):
+            self.envoyer(1)
+        self.assertEqual(self.counter["n"], 0)
+
+    def test_gratuit_et_prix_declares_sont_contradictoires(self):
+        with self.assertRaises(mc.CatalogError):
+            mc.register(self.store, "mon-fournisseur/mixte", "openrouter", 1.0, 2.0, None, free=True)
+        self.assertEqual(mc.registered(self.store), [])
+
     def test_le_retrait_du_modele_choisi_est_refuse_au_lancement(self):
         mc.register(self.store, "mon-fournisseur/mon-modele", "openrouter", 1.0, 2.0, True)
         task = self.tache("retire")

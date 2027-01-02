@@ -873,6 +873,13 @@ CATALOG: dict[str, dict[str, str]] = {
         "ar": "{modele} موجود في النسخة: لا شيء لتسجيله. تُسترجَع أسعاره بـ "
               "« commander modeles-rafraichir <projet> ».",
     },
+    "err_gratuit_et_prix": {
+        "fr": "--gratuit et des prix declares ne vont pas ensemble : un modele gratuit a des prix "
+              "a 0, sans les saisir.",
+        "en": "--gratuit and declared prices do not go together: a free model has prices of 0, "
+              "without typing them.",
+        "ar": "--gratuit والأسعار المُعلَنة لا يجتمعان: النموذج المجاني أسعاره 0، دون إدخالها.",
+    },
     "err_prix_incomplet": {
         "fr": "Donne les deux prix (entree et sortie, par million de jetons), ou aucun des deux.",
         "en": "Give both prices (input and output, per million tokens), or neither.",
