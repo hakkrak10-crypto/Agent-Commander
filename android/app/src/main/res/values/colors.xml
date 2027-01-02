@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bleu">#1E4E8C</color>
+    <color name="bleu_accent">#1B6FB8</color>
+    <color name="rouge">#B3261E</color>
+    <color name="orange">#B26A00</color>
+    <color name="blanc">#FFFFFF</color>
+    <color name="ic_launcher_background">#1E4E8C</color>
+</resources>

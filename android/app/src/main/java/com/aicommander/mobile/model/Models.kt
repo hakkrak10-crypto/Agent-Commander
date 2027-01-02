@@ -144,11 +144,10 @@ data class InboxItem(
     val manques: List<Manque>,
     val resume: Resume,
     val preteAValider: Boolean,
-    val raisonBlocage: String?
+    val raisonBlocage: String?,
+    val brut: String
 ) {
     val cle: String get() = "$tacheId-${livrable?.id ?: 0}-${evaluation?.id ?: 0}"
-
-    fun enJson(): String = JSONObject().put("brut", true).toString()
 
     companion object {
         fun liste(racine: JSONObject): List<InboxItem> {
@@ -184,7 +183,8 @@ data class InboxItem(
                 manques = Manque.liste(o.optJSONArray("manques")),
                 resume = Resume.from(o.optJSONObject("resume_controles")),
                 preteAValider = o.optBoolean("prete_a_valider"),
-                raisonBlocage = o.texte("raison_blocage")
+                raisonBlocage = o.texte("raison_blocage"),
+                brut = o.toString()
             )
         }
 
