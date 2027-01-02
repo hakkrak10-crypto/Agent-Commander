@@ -393,6 +393,38 @@ CATALOG: dict[str, dict[str, str]] = {
         "ar": "للمستخدم الحكم: {liste}",
     },
 
+    # ---- lecture web verifiee (les statuts stockes en base restent en francais)
+    "recherche_bilan": {
+        "fr": "Citations verifiees : {verifiees}/{total}{details}",
+        "en": "Verified citations: {verifiees}/{total}{details}",
+        "ar": "الاقتباسات المتحقَّق منها: {verifiees}/{total}{details}",
+    },
+    "recherche_detail_statut": {
+        "fr": " ; {n} {statut}",
+        "en": " ; {n} {statut}",
+        "ar": " ؛ {n} {statut}",
+    },
+    "recherche_ligne": {
+        "fr": "  {statut}  {url}",
+        "en": "  {statut}  {url}",
+        "ar": "  {statut}  {url}",
+    },
+    "recherche_detail": {
+        "fr": " - {detail}",
+        "en": " - {detail}",
+        "ar": " - {detail}",
+    },
+    "recherche_statut_verifiee": {"fr": "verifiee", "en": "verified", "ar": "متحقَّق منها"},
+    "recherche_statut_introuvable": {"fr": "introuvable", "en": "not found", "ar": "غير موجودة"},
+    "recherche_statut_citation_trop_courte": {
+        "fr": "citation trop courte", "en": "citation too short", "ar": "اقتباس قصير جدا"},
+    "recherche_statut_texte_masque": {"fr": "texte masque", "en": "hidden text", "ar": "نص مخفي"},
+    "recherche_statut_contenu_suspect": {
+        "fr": "contenu suspect", "en": "suspicious content", "ar": "محتوى مشبوه"},
+    "recherche_statut_source_inaccessible": {
+        "fr": "source inaccessible", "en": "source unreachable", "ar": "المصدر غير متاح"},
+    "recherche_statut_autre": {"fr": "autre", "en": "other", "ar": "أخرى"},
+
     # ---- bilan
     "bilan_titre": {"fr": "=== Bilan : {projet} ===", "en": "=== Report: {projet} ===", "ar": "=== الحصيلة: {projet} ==="},
     "bilan_etat": {"fr": "Etat : {etat}", "en": "State: {etat}", "ar": "الحالة: {etat}"},

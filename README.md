@@ -10,7 +10,7 @@ Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque stan
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 310 tests
+    uv run python -m unittest discover -s tests -t . -v      # 333 tests
     # tests seulement : pillow (images des tests) et poppler-utils (pdftotext) ;
     # la CI les installe, voir .github/workflows/python-tests.yml
     uv run commander demo                                    # chaine complete sans cle API
@@ -52,6 +52,7 @@ Le code :
     |   |-- planner.py                 plan propose par un LLM : validation stricte, garde en attente
     |   |-- chat.py                    mode conversation : repond dans ta langue, propose, ne decide rien
     |   |-- evaluation.py              controle des livrables par criteres, jamais « certifie »
+    |   |-- research.py                affirmations verifiees : chaque citation rechargee depuis sa source
     |   |-- reporting.py               bilan honnete : demande, envoye, retourne, controle, valide, reste
     |   |-- context_engine.py          contexte emotionnel isole : indices de ton seulement
     |   `-- resource_intelligence.py   comparaison des producteurs sur des faits observes
@@ -69,6 +70,7 @@ Le code :
     |   `-- memory_service.py          6 categories, provenance, fiabilite, expiration, refus des secrets
     |-- knowledge/                     lire des documents
     |   |-- pdf_reader.py              lecture PDF : colonnes, tableaux, en-tetes, decoupage en morceaux
+    |   |-- web_pages.py               texte VISIBLE d'une page web ; le texte masque est mis a part
     |   |-- images.py                  inventaire des images et schemas, OCR optionnel
     |   |-- fiche.py                   verification mecanique des citations, quarantaine des instructions lues
     |   `-- external_tools.py          un outil externe appris (pdftotext), avec verification croisee
@@ -77,12 +79,13 @@ Le code :
     |   |-- clip.py                    brief clip 10 s, tentative unique, refus gere sans mensonge
     |   `-- runner.py                  enchaine choix, depot, attente et verdict pour la CLI
     |-- integrations/                  les services externes
-    |   `-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
+    |   |-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
+    |   `-- web.py                     lecture web securisee : adresses internes refusees, redirections revalidees
     |-- config/                        la configuration
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 57 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 58 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -147,6 +150,32 @@ taille, titre lu par OCR, logos ; duree, dimensions et pistes par ffprobe) et re
 avec ses raisons. Un refus ecrit `CORRECTION.md`. Sans livrable, aucun verdict n'est rendu :
 la mission reste sur place et se reprend avec `--mission <n> --dossier <racine>`.
 
+## Lecture web verifiee (affirmations)
+
+    commander auth-request 1 acceder_web ; commander auth-decide 1 approve
+    commander recherche-verifier livrable.json --projet 1
+
+Un livrable de recherche est un JSON : `{"affirmations": [{"texte": ..., "url": ..., "citation": ...}]}`.
+Chaque citation est rechargee depuis sa source et comparee mot pour mot (casse et espaces libres,
+accents comptes). Six issues, aucune invention : `verifiee`, `introuvable`, `citation_trop_courte`
+(moins de 20 caracteres), `texte_masque` (la citation ne vit que dans du texte cache),
+`contenu_suspect` (la citation est une instruction adressee a une IA) et `source_inaccessible`.
+Une page n'est lue qu'une fois par livrable.
+
+Les protections viennent de la v0.6.1 et ne sont pas negociables : http/https seulement, pas
+d'identifiants dans l'URL, adresses privees, locales et de metadonnees cloud refusees
+(127.0.0.1, 10.x, 172.16.x, 192.168.x, 169.254.169.254, ::1, 0.0.0.0, 100.64.x, la forme
+decimale 2130706433) et revalidees a CHAQUE redirection, redirections limitees a 5, taille
+5 Mo, duree maximale, types de contenu autorises. `AI_COMMANDER_WEB_ALLOW` et
+`AI_COMMANDER_WEB_DENY` restreignent les domaines. Le texte masque d'une page
+(`display:none`, `hidden`, `aria-hidden`, police a 0) n'est jamais lu comme du contenu.
+Chaque lecture est journalisee (hote et chemin, jamais la requete, qui peut porter un jeton).
+
+Le critere `citations_verifiees` fait le meme travail pendant une evaluation et exige la meme
+permission : sans elle, le critere est « non verifiable » et AUCUNE requete ne part. Limite
+assumee : l'adresse est verifiee avant la connexion, donc un DNS maitrise peut changer la
+reponse entre-temps (DNS rebinding) ; un pare-feu sortant reste la vraie protection.
+
 ## Memoire (6 categories : session, projet, preferences, strategique, documentaire, contexte)
 
     commander memory-add projet "Le client veut du noir et blanc" --project 1 --reliability verifie --topic style
@@ -208,6 +237,7 @@ en francais, une donnee enregistree ne change pas de langue apres coup ; et `com
 ## Criteres d'acceptation
 
     contient: <texte> | min_mots: <n> | python_valide | executer_ok | fichier: <chemin>
+    sources_min: <n> | citations_verifiees
 Toute autre ligne = critere libre (ton jugement).
 
 ## Autres commandes
@@ -391,6 +421,7 @@ Une autorisation revoquee ne redevient jamais une approbation : la revocation re
 |---|---|---|
 | `envoyer_mission:<producteur>` | envoyer une mission a ce producteur | `<producteur>` est le nom declare (`muse`, `kiro`...) ; `envoyer_mission:*` couvre tous les producteurs |
 | `executer_commande` | lancer une commande dans le bac a sable | utilisee par le critere `executer_ok` |
+| `acceder_web` | lire une page web pour verifier une affirmation | http/https seulement ; adresses privees, locales et de metadonnees cloud refusees, revalidees a chaque redirection |
 | `cout_inconnu` | une action facturee quand les prix ne sont pas renseignes | demandee une seule fois ; sans approbation explicite, rien ne demarre. Une approbation expire au bout de 24 h (reglable), un refus non |
 
 Une autorisation accordee (n'importe laquelle) est bornee dans le temps, visible et revocable :
@@ -449,6 +480,8 @@ La duree d'une approbation se regle avec `AI_COMMANDER_AUTH_APPROVAL_HOURS` (heu
 | `python_valide` | syntaxe Python valide, fichier par fichier en livrable multi-fichiers | oui |
 | `executer_ok` | le code s'execute sans erreur, dans un dossier neuf, et exige `executer_commande` | oui, avec permission |
 | `fichier: <chemin>` | le livrable multi-fichiers contient ce fichier | oui |
+| `sources_min: <n>` | le livrable de recherche cite au moins n domaines distincts | oui |
+| `citations_verifiees` | chaque citation est rechargee depuis sa source et retrouvee mot pour mot ; exige `acceder_web` | oui, avec permission |
 | toute autre ligne | rien n'est calcule : jugement humain, liste a part dans le rapport | non |
 
 Un critere par ligne ou separes par `;`. Un tiret ou une puce en debut de ligne est ignore.
@@ -492,6 +525,7 @@ Producteurs et missions :
 | `correct <mission>` | prepare une correction apres un echec |
 | `deliverable <mission>` | affiche le dernier livrable |
 | `missions <projet>` | liste les missions |
+| `recherche-verifier <livrable> --projet <n>` | recharge chaque source d'un livrable de recherche et compare les citations (permission `acceder_web`) |
 | `cost <projet>` | couts et consommation par producteur, et cout par mission (ce qui n'appartient a aucune mission est liste a part) |
 | `resources [capacite]` | compare les producteurs sur des faits observes |
 | `thumbnail <sujet> --titre <titre> [--format] [--logos] [--attendre] [--mission]` | mission thumbnail : producteur, brief, attente, verdict |

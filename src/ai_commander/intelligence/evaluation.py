@@ -10,9 +10,11 @@ from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.criteria import parse_criteria
 from ai_commander.core import multifile
-from ai_commander.core.errors import PermissionDenied, SandboxError
+from ai_commander.core.errors import KnowledgeError, PermissionDenied, SandboxError
 from ai_commander.core.models import Evaluation, MissionStatus, TaskStatus, ValidationStatus
 from ai_commander.execution.command_gateway import ACTION_RUN, CommandGateway
+from ai_commander.integrations.web import ACTION_WEB, WebGateway
+from ai_commander.intelligence import research
 
 
 def extract_code(content: str) -> str:
@@ -26,9 +28,11 @@ def _check(label: str, kind: str, result: str, observation: str) -> dict:
 
 
 class VerificationEngine:
-    def __init__(self, commander: Commander, gateway: CommandGateway | None = None):
+    def __init__(self, commander: Commander, gateway: CommandGateway | None = None,
+                 web: WebGateway | None = None):
         self.commander = commander
         self.gateway = gateway
+        self.web = web
 
     @property
     def store(self):
@@ -126,7 +130,29 @@ class VerificationEngine:
             return _check(c.raw, "auto", "ok", "syntaxe Python valide")
         if c.kind == "executer_ok":
             return self._execute(c, deliverable, project_id)
+        if c.kind == "sources_min":
+            try:
+                n = len(research.domains(research.parse_claims(content)))
+            except KnowledgeError as exc:
+                return _check(c.raw, "auto", "echec", str(exc))
+            return _check(c.raw, "auto", "ok" if n >= int(c.arg) else "echec",
+                          f"{n} domaine(s) different(s), minimum {c.arg}")
+        if c.kind == "citations_verifiees":
+            return self._claims(c, deliverable, project_id)
         return _check(c.raw, "humain", "non_verifiable", "Jugement humain requis")
+
+    def _claims(self, c, deliverable, project_id: int) -> dict:
+        """Recharge chaque source et compare la citation mot pour mot (permission acceder_web)."""
+        if self.web is None:
+            return _check(c.raw, "auto", "non_verifiable", "Aucune passerelle web disponible")
+        try:
+            report = research.verify_claims(deliverable.content, self.web, project_id)
+        except PermissionDenied:
+            return _check(c.raw, "auto", "non_verifiable",
+                          f"Permission « {ACTION_WEB} » non accordee : citations non verifiees")
+        except KnowledgeError as exc:
+            return _check(c.raw, "auto", "echec", str(exc))
+        return _check(c.raw, "auto", "ok" if report["ok"] else "echec", report["resume"])
 
     def _execute(self, c, deliverable, project_id: int) -> dict:
         if self.gateway is None:

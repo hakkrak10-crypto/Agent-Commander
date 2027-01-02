@@ -6,6 +6,8 @@ Un critere par ligne (ou separes par « ; ») :
   python_valide        le code Python du livrable est syntaxiquement valide
   executer_ok          le code s'execute sans erreur (exige l'autorisation executer_commande)
   fichier: <chemin>    le livrable multi-fichiers contient ce fichier
+  sources_min: <n>     au moins n domaines distincts cites dans le livrable de recherche
+  citations_verifiees  chaque citation est rechargee depuis sa source (permission acceder_web)
 Toute autre ligne est un critere libre : il demande un jugement humain.
 """
 import re
@@ -14,7 +16,8 @@ from dataclasses import dataclass
 
 @dataclass
 class Criterion:
-    kind: str  # contient | min_mots | python_valide | executer_ok | fichier | humain
+    kind: str  # contient | min_mots | python_valide | executer_ok | fichier
+    #           | sources_min | citations_verifiees | humain
     arg: str
     raw: str
 
@@ -36,6 +39,13 @@ def parse_criteria(text: str) -> list[Criterion]:
         m = re.match(r"^fichier\s*:\s*(.+)$", raw, re.I)
         if m:
             out.append(Criterion("fichier", m.group(1).strip(), raw))
+            continue
+        m = re.match(r"^sources_min\s*:\s*(\d+)$", raw, re.I)
+        if m:
+            out.append(Criterion("sources_min", m.group(1), raw))
+            continue
+        if raw.lower() == "citations_verifiees":
+            out.append(Criterion("citations_verifiees", "", raw))
             continue
         if raw.lower() == "python_valide":
             out.append(Criterion("python_valide", "", raw))

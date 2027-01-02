@@ -50,7 +50,26 @@ Quatre chantiers, un commit par chantier, tests verts a chaque etape (305 tests)
    une CI Python (3.12, pypdf, pillow, poppler) qui couvre la suite, pas
    seulement l'APK.
 
+5. Le passage web et la verification des affirmations reviennent.
+   La v0.6.1 savait lire le web et verifier les citations d'un livrable ; la
+   v0.14 ne savait plus. Retour de `integrations/web.py` (permission
+   `acceder_web`, adresses privees et de metadonnees refusees, revalidees a
+   chaque redirection, taille, duree, types, listes de domaines) et de
+   `intelligence/research.py` (une citation doit se retrouver MOT POUR MOT dans
+   le texte visible de la page), branches sur l'evaluation (`citations_verifiees`,
+   `sources_min`) et sur la commande `recherche-verifier`.
+   Ce qui a du etre adapte plutot que copie : `intelligence/readers.py` n'existe
+   plus, la lecture HTML visible/masquee vit dans `knowledge/web_pages.py` et le
+   PDF passe par `knowledge/pdf_reader.py` ; `KnowledgeError` et `FetchError`
+   sont revenus dans `core/errors.py` ; la sortie de la commande passe par
+   l'i18n, les statuts stockes restent en francais.
+   Lecon : ce qui n'a pas de test ne survit pas a trois refontes. Les 28 tests de
+   la v0.6.1 sont revenus avec le code, et aucun n'a ete affaibli pour passer.
+
 Ce que la v0.14 ne fait pas : aucun thumbnail ni clip reel n'a ete produit (Muse
 n'est pas branche ici), l'i18n des sorties de production reste a faire (decision
 de l'utilisateur), et l'etat des autorisations n'est pas encore affiche dans
-l'API ni dans l'app — le coeur, lui, les borne.
+l'API ni dans l'app — le coeur, lui, les borne. La fiche de comprehension
+(`knowledge/fiche.py`) n'est toujours pas branchee comme critere
+`fiche_verifiee` dans l'evaluation : elle existe, elle est testee par ses
+propres tests, mais l'evaluation ne l'appelle pas.

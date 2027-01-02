@@ -41,6 +41,17 @@ class SandboxError(CommanderError):
     """Commande ou fichier refuse par l'environnement d'execution."""
 
 
+class FetchError(CommanderError):
+    """Lecture web refusee ou impossible : adresse interne, schema, type, taille, reseau.
+
+    Levee avant tout envoi quand l'URL est refusee : aucune requete ne part.
+    """
+
+
+class KnowledgeError(CommanderError):
+    """Document ou livrable de recherche illisible, invalide, ou format non pris en charge."""
+
+
 class PlanError(CommanderError):
     """Plan propose invalide ou absent."""
 

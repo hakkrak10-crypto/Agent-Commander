@@ -9,6 +9,7 @@
 | Execution controlee (liste blanche, reseau coupe, dossier par livrable) | `execution/sandbox.py`, `execution/command_gateway.py` |
 | Verification (criteres automatiques, multi-fichier, jamais « certifie ») | `intelligence/evaluation.py`, `core/criteria.py`, `core/multifile.py` |
 | Memoire intelligente (6 categories, provenance, fiabilite, expiration) | `memory/memory_service.py`, `memory/project_store.py` |
+| Lecture web securisee et verification des affirmations (SSRF, redirections, texte masque) | `integrations/web.py`, `intelligence/research.py`, `knowledge/web_pages.py` |
 | Contexte emotionnel (module ISOLE, ton et detail seulement) | `intelligence/context_engine.py` |
 | Mode chat : repond dans la langue, propose une action, ne decide rien | `intelligence/chat.py`, `interfaces/cli/main.py` |
 | Prix non configures : avertissement unique puis blocage 24 h | `core/commander.py` (`ensure_known_cost`), `config/settings.py` |

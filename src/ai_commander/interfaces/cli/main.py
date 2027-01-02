@@ -7,12 +7,13 @@ from pathlib import Path
 from ai_commander import i18n
 from ai_commander.config import settings
 from ai_commander.core.commander import Commander
-from ai_commander.core.errors import CommanderError
+from ai_commander.core.errors import CommanderError, KnowledgeError
 from ai_commander.core.models import TaskStatus
 from ai_commander.execution.command_gateway import CommandGateway
 from ai_commander.execution.sandbox import Sandbox
 from ai_commander.integrations.llm import make_client
-from ai_commander.intelligence import planner
+from ai_commander.integrations.web import WebGateway
+from ai_commander.intelligence import planner, research
 from ai_commander.intelligence.chat import ChatEngine, render_history, render_reply
 from ai_commander.intelligence.context_engine import LABELS, ContextEngine, render_reading
 from ai_commander.intelligence.reporting import build_bilan, render_bilan
@@ -34,6 +35,7 @@ class Context:
     registry: ProducerRegistry
     engine: MissionEngine
     verifier: VerificationEngine
+    web: WebGateway
 
 
 def build_context() -> Context:
@@ -42,8 +44,9 @@ def build_context() -> Context:
     commander = Commander(store)
     registry = ProducerRegistry(store, llm_factory=make_client)
     gateway = CommandGateway(commander, Sandbox(settings.workspace_path()))
+    web = WebGateway(commander)
     return Context(store, commander, registry, MissionEngine(commander, registry),
-                   VerificationEngine(commander, gateway))
+                   VerificationEngine(commander, gateway, web=web), web)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -82,6 +85,9 @@ def build_parser() -> argparse.ArgumentParser:
     add("mission-create", "Creer une mission pour une tache prete", ("task_id", ID), ("producer", {}))
     add("mission-run", "Envoyer la mission au producteur", ("mission_id", ID))
     add("evaluate", "Verifier le dernier livrable", ("mission_id", ID))
+    add("recherche-verifier", "Verifier un livrable de recherche : chaque citation est rechargee depuis sa source",
+        ("livrable", {}), ("--projet", {"type": int, "required": True,
+                                        "help": "projet qui porte la permission acceder_web"}))
     add("correct", "Preparer une correction apres un echec", ("mission_id", ID))
     add("deliverable", "Afficher le dernier livrable", ("mission_id", ID))
     add("missions", "Lister les missions", ("project_id", ID))
@@ -244,6 +250,42 @@ def render_production(r: dict) -> str:
     return "\n".join(lignes)
 
 
+RESEARCH_STATUS_KEYS = {
+    "verifiee": "recherche_statut_verifiee",
+    "introuvable": "recherche_statut_introuvable",
+    "citation_trop_courte": "recherche_statut_citation_trop_courte",
+    "texte_masque": "recherche_statut_texte_masque",
+    "contenu_suspect": "recherche_statut_contenu_suspect",
+    "source_inaccessible": "recherche_statut_source_inaccessible",
+}
+
+
+def research_status(statut: str) -> str:
+    """Statut d'une affirmation -> libelle de la langue de l'interface."""
+    return i18n.t(RESEARCH_STATUS_KEYS.get(statut, "recherche_statut_autre"))
+
+
+def render_research(report: dict) -> str:
+    """Rendu d'une verification de citations : le bilan, puis chaque source rechargee.
+
+    Le bilan et les details viennent du module research (faits enregistres, en francais) ;
+    seule la presentation est traduite, comme pour les autres sorties.
+    """
+    resultats = report["resultats"]
+    details = ""
+    for statut, n in report["par_statut"].items():
+        if statut != "verifiee":
+            details += i18n.t("recherche_detail_statut", n=n, statut=research_status(statut))
+    lignes = [i18n.t("recherche_bilan", verifiees=report["par_statut"].get("verifiee", 0),
+                     total=len(resultats), details=details)]
+    for r in resultats:
+        ligne = i18n.t("recherche_ligne", statut=research_status(r["statut"]), url=r["url"])
+        if r.get("detail"):
+            ligne += i18n.t("recherche_detail", detail=r["detail"])
+        lignes.append(ligne)
+    return "\n".join(lignes)
+
+
 def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
                      new_session: bool) -> None:
     """Conversation interactive : chaque reponse peut proposer une action, rien ne part sans /confirm."""
@@ -343,6 +385,13 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
         print(i18n.t("livrable_recu", version=d.version, mission=args.mission_id))
     elif cmd == "evaluate":
         print(render_evaluation(ctx.verifier.evaluate(args.mission_id)))
+    elif cmd == "recherche-verifier":
+        try:
+            with open(args.livrable, encoding="utf-8") as handle:
+                content = handle.read()
+        except OSError as exc:
+            raise KnowledgeError(f"Livrable illisible : {args.livrable} ({exc.strerror})") from exc
+        print(render_research(research.verify_claims(content, ctx.web, args.projet)))
     elif cmd == "correct":
         m = ctx.engine.prepare_correction(args.mission_id)
         print(i18n.t("correction_preparee", tentative=m.attempt + 1, mission=m.id))
