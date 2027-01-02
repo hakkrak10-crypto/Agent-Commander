@@ -230,6 +230,7 @@ class ChatEngine:
             raise ChatError(i18n.t("err_chat_trop_long", longueur=len(message), max=MAX_MESSAGE))
         llm = self._client()
         self.commander.ensure_running()
+        prices = self.commander.current_prices()      # catalogue pour le modele choisi, sinon .env
         if is_billable(llm):
             # Prix non configures : avertissement unique, puis blocage jusqu'a approbation explicite.
             self.commander.ensure_known_cost(project_id, "discussion")
@@ -242,13 +243,13 @@ class ChatEngine:
                                         created_at="", updated_at="")
             self.commander.ensure_budget(
                 project_id,
-                estimate_call_cost(self._prompt(project_id, existante, message), MAX_TOKENS),
+                estimate_call_cost(self._prompt(project_id, existante, message), MAX_TOKENS, prices),
                 "discussion")
         session = self.open_session(project_id, session_id, new_session)
         prompt = self._prompt(project_id, session, message)
         self.store.add_chat_message(session.id, "utilisateur", message)
         response = llm.complete(CHAT_SYSTEM, prompt, max_tokens=MAX_TOKENS)
-        self.store.add_usage(project_id, None, None, cost_of(response), False,
+        self.store.add_usage(project_id, None, None, cost_of(response, prices), False,
                              response.tokens_in, response.tokens_out,
                              tokens_estimated=response.estimated)
 

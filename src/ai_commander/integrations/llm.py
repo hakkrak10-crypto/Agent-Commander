@@ -176,9 +176,9 @@ def is_billable(client: LLMClient) -> bool:
     return not getattr(client, "offline", False)
 
 
-def cost_of(response: LLMResponse) -> float:
-    """Cout selon les prix configures par l'utilisateur (0 si non configures)."""
-    return estimate_cost(response.tokens_in, response.tokens_out)
+def cost_of(response: LLMResponse, prices: tuple[float, float] | None = None) -> float:
+    """Cout selon les prix donnes (catalogue), sinon ceux de .env (0 si non configures)."""
+    return estimate_cost(response.tokens_in, response.tokens_out, prices)
 
 
 def estimate_tokens(text: str) -> int:
@@ -186,16 +186,21 @@ def estimate_tokens(text: str) -> int:
     return len((text or "").split())
 
 
-def estimate_cost(tokens_in: int, tokens_out: int) -> float:
-    """Cout selon les prix configures (AI_COMMANDER_PRICE_IN / _OUT, par million).
+def estimate_cost(tokens_in: int, tokens_out: int, prices: tuple[float, float] | None = None) -> float:
+    """Cout selon les prix en vigueur (par million de jetons, entree et sortie).
+
+    `prices` vient du catalogue de modeles (`Commander.current_prices`). Sans lui, les prix
+    de .env s'appliquent (AI_COMMANDER_PRICE_IN / _OUT, par million).
 
     Un appel facture se verifie AVANT de partir : la borne haute se calcule avec
     les tokens d'entree estimes et le plafond de tokens de sortie demande, jamais
     avec une sortie supposee courte.
     """
-    return (tokens_in * settings.price_in() + tokens_out * settings.price_out()) / 1_000_000
+    price_in, price_out = prices if prices is not None else (settings.price_in(), settings.price_out())
+    return (tokens_in * price_in + tokens_out * price_out) / 1_000_000
 
 
-def estimate_call_cost(user_prompt: str, max_tokens: int) -> float:
+def estimate_call_cost(user_prompt: str, max_tokens: int,
+                       prices: tuple[float, float] | None = None) -> float:
     """Borne haute du cout d'un appel : entree estimee + plafond de sortie."""
-    return estimate_cost(estimate_tokens(user_prompt), max_tokens)
+    return estimate_cost(estimate_tokens(user_prompt), max_tokens, prices)

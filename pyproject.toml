@@ -17,6 +17,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ai_commander.interfaces.server" = ["static/*"]
+"ai_commander.integrations" = ["model-catalog.json", "MODEL-CATALOG.md"]
 
 [tool.ruff]
 target-version = "py312"

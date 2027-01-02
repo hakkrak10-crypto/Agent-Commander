@@ -613,28 +613,163 @@ CATALOG: dict[str, dict[str, str]] = {
     "preuve_faible": {"fr": "observee (echantillon faible)", "en": "observed (small sample)", "ar": "ملاحظة (عينة صغيرة)"},
     "preuve_observee": {"fr": "observee", "en": "observed", "ar": "ملاحظة"},
 
+    # ---- catalogue de modeles (liste statique + prix reels)
+    "modeles_instantane": {
+        "fr": "Liste : instantane du {date} (source hermes-agent, MIT). Ni prix, ni taille de contexte, "
+              "ni capacite : des identifiants, rien de plus.",
+        "en": "List: snapshot from {date} (hermes-agent source, MIT). No prices, no context size, no "
+              "capabilities: identifiers, nothing more.",
+        "ar": "القائمة: نسخة بتاريخ {date} (المصدر hermes-agent، رخصة MIT). لا أسعار ولا حجم سياق ولا "
+              "قدرات: معرّفات فقط.",
+    },
+    "modeles_entete": {
+        "fr": "Fournisseurs : {fournisseurs} | modeles : {modeles}",
+        "en": "Providers: {fournisseurs} | models: {modeles}",
+        "ar": "المزودون: {fournisseurs} | النماذج: {modeles}",
+    },
+    "modeles_fournisseur": {
+        "fr": "  {nom} ({n} modeles) | defaut : {defaut}",
+        "en": "  {nom} ({n} models) | default: {defaut}",
+        "ar": "  {nom} ({n} نموذجاً) | الافتراضي: {defaut}",
+    },
+    "modeles_ligne": {
+        "fr": "    - {id}{marques}",
+        "en": "    - {id}{marques}",
+        "ar": "    - {id}{marques}",
+    },
+    "modeles_marque_defaut": {"fr": " (defaut)", "en": " (default)", "ar": " (افتراضي)"},
+    "modeles_marque_choisi": {"fr": " (choisi)", "en": " (selected)", "ar": " (مختار)"},
+    "modeles_marque_prix": {
+        "fr": " [prix {entree} / {sortie} par million, {date}]",
+        "en": " [price {entree} / {sortie} per million, {date}]",
+        "ar": " [السعر {entree} / {sortie} لكل مليون، {date}]",
+    },
+    "modeles_marque_sans_prix": {"fr": " [prix inconnu]", "en": " [price unknown]", "ar": " [السعر غير معروف]"},
+    "modeles_marque_outils": {"fr": " [outils]", "en": " [tools]", "ar": " [أدوات]"},
+    "modeles_choisi": {
+        "fr": "Modele choisi : {modele}",
+        "en": "Selected model: {modele}",
+        "ar": "النموذج المختار: {modele}",
+    },
+    "modeles_aucun_choisi": {
+        "fr": "Aucun modele choisi : les prix de .env servent au calcul de cout.",
+        "en": "No model selected: the .env prices are used for cost.",
+        "ar": "لا نموذج مختار: أسعار .env تُستخدم في حساب التكلفة.",
+    },
+    "modeles_configure": {
+        "fr": "Modele configure (.env AI_COMMANDER_MODEL) : {modele}",
+        "en": "Configured model (.env AI_COMMANDER_MODEL): {modele}",
+        "ar": "النموذج المضبوط (.env AI_COMMANDER_MODEL): {modele}",
+    },
+    "modeles_ecart": {
+        "fr": "Ecart : le modele choisi n'est pas celui que tu appelles. Mets "
+              "AI_COMMANDER_MODEL={modele} dans .env pour que le calcul de cout decrive l'appel reel.",
+        "en": "Mismatch: the selected model is not the one you call. Set AI_COMMANDER_MODEL={modele} "
+              "in .env so the cost calculation describes the real call.",
+        "ar": "فرق: النموذج المختار ليس الذي تستدعيه. اضبط AI_COMMANDER_MODEL={modele} في .env "
+              "ليطابق حساب التكلفة النداء الفعلي.",
+    },
+    "modeles_base_catalogue": {
+        "fr": "Prix utilises : catalogue, modele {modele}, recuperes le {date}.",
+        "en": "Prices in use: catalog, model {modele}, fetched on {date}.",
+        "ar": "الأسعار المستخدمة: الكتالوج، النموذج {modele}، مُسترجعة في {date}.",
+    },
+    "modeles_base_env": {
+        "fr": "Prix utilises : .env, {entree} / {sortie} par million.",
+        "en": "Prices in use: .env, {entree} / {sortie} per million.",
+        "ar": "الأسعار المستخدمة: .env، {entree} / {sortie} لكل مليون.",
+    },
+    "modeles_base_aucune": {
+        "fr": "Prix utilises : aucun. Le cout reste inconnu et la regle « cout inconnu » s'applique.",
+        "en": "Prices in use: none. The cost stays unknown and the « unknown cost » rule applies.",
+        "ar": "الأسعار المستخدمة: لا شيء. التكلفة تبقى غير معروفة وقاعدة «التكلفة غير المعروفة» تُطبَّق.",
+    },
+    "modele_choisi_ok": {
+        "fr": "Modele choisi : {modele} ({fournisseur}).",
+        "en": "Model selected: {modele} ({fournisseur}).",
+        "ar": "النموذج المختار: {modele} ({fournisseur}).",
+    },
+    "modeles_rafraichis": {
+        "fr": "Prix recuperes : {priced} modeles avec prix, {sans_prix} sans prix, {hors} hors de "
+              "l'instantane. Date : {date}.",
+        "en": "Prices fetched: {priced} models with a price, {sans_prix} without, {hors} outside the "
+              "snapshot. Date: {date}.",
+        "ar": "الأسعار المُسترجعة: {priced} نموذجاً بسعر، {sans_prix} بلا سعر، {hors} خارج النسخة. "
+              "التاريخ: {date}.",
+    },
+    "modeles_prix_resume": {
+        "fr": "Prix en cache : {n} modeles, recuperes le {date} ({source}).",
+        "en": "Cached prices: {n} models, fetched on {date} ({source}).",
+        "ar": "الأسعار المخزنة: {n} نموذجاً، مُسترجعة في {date} ({source}).",
+    },
+    "modeles_prix_ligne": {
+        "fr": "  {modele} : {entree} / {sortie} par million{outils}",
+        "en": "  {modele} : {entree} / {sortie} per million{outils}",
+        "ar": "  {modele} : {entree} / {sortie} لكل مليون{outils}",
+    },
+    "modeles_prix_vide": {
+        "fr": "Aucun prix en cache : lance « commander modeles-rafraichir <projet> » "
+              "(permission acceder_web).",
+        "en": "No cached prices: run « commander modeles-rafraichir <project> » "
+              "(acceder_web permission).",
+        "ar": "لا أسعار مخزنة: نفّذ « commander modeles-rafraichir <projet> » (تصريح acceder_web).",
+    },
+    "modeles_prix_absent": {
+        "fr": "Aucun prix en cache pour {modele}.",
+        "en": "No cached price for {modele}.",
+        "ar": "لا سعر مخزن للنموذج {modele}.",
+    },
+    "err_modele_inconnu": {
+        "fr": "Modele inconnu : {modele}. Proches : {proches} (voir « commander modeles »).",
+        "en": "Unknown model: {modele}. Close matches: {proches} (see « commander modeles »).",
+        "ar": "نموذج غير معروف: {modele}. الأقرب: {proches} (انظر « commander modeles »).",
+    },
+    "err_catalogue": {
+        "fr": "Catalogue de modeles illisible : {detail}",
+        "en": "Model catalog unreadable: {detail}",
+        "ar": "كتالوج النماذج غير قابل للقراءة: {detail}",
+    },
+    "err_prix_reponse": {
+        "fr": "Reponse de prix inattendue : {detail}",
+        "en": "Unexpected price response: {detail}",
+        "ar": "استجابة أسعار غير متوقعة: {detail}",
+    },
+    "err_prix_aucun": {
+        "fr": "Aucun prix exploitable dans la reponse : rien n'a ete enregistre ({detail}).",
+        "en": "No usable price in the response: nothing was saved ({detail}).",
+        "ar": "لا سعر صالح في الاستجابة: لم يُسجَّل شيء ({detail}).",
+    },
+
     # ---- erreurs traduites (levees par le CORE ou le chat)
     "err_cout_inconnu_avertissement": {
-        "fr": "Prix non configures (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT a 0) : le cout de cette "
-              "action est inconnu ({quoi}), donc rien ne demarre. Autorisation #{id} demandee : approuve-la "
-              "avec « commander auth-decide {id} approve », ou renseigne les prix dans .env. Cet "
-              "avertissement ne se repete pas, et l'approbation expire au bout de {heures} heures.",
-        "en": "Prices not configured (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT are 0): the cost of this "
-              "action is unknown ({quoi}), so nothing starts. Authorization #{id} requested: approve it with "
-              "« commander auth-decide {id} approve », or set the prices in .env. This warning does not "
-              "repeat, and the approval expires after {heures} hours.",
-        "ar": "الأسعار غير مضبوطة (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT تساوي 0): تكلفة هذا الإجراء "
-              "غير معروفة ({quoi})، لذلك لا يبدأ شيء. طُلب التصريح #{id}: وافق عليه بالأمر "
-              "« commander auth-decide {id} approve »، أو اضبط الأسعار في .env. هذا التنبيه لا يتكرر، "
-              "والتصريح ينتهي بعد {heures} ساعة.",
+        "fr": "Prix non configures (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT a 0, et aucun prix en "
+              "cache pour le modele choisi) : le cout de cette action est inconnu ({quoi}), donc rien ne "
+              "demarre. Autorisation #{id} demandee : approuve-la avec « commander auth-decide {id} approve », "
+              "ou renseigne les prix dans .env, ou lance « commander modeles-rafraichir <projet> » pour "
+              "remplir la table depuis le fournisseur. Cet avertissement ne se repete pas, et l'approbation "
+              "expire au bout de {heures} heures.",
+        "en": "Prices not configured (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT are 0, and no cached "
+              "price for the selected model): the cost of this action is unknown ({quoi}), so nothing "
+              "starts. Authorization #{id} requested: approve it with "
+              "« commander auth-decide {id} approve », or set the prices in .env, or run "
+              "« commander modeles-rafraichir <project> » to fill the table from the provider. This warning "
+              "does not repeat, and the approval expires after {heures} hours.",
+        "ar": "الأسعار غير مضبوطة (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT تساوي 0، ولا سعر مخزن "
+              "للنموذج المختار): تكلفة هذا الإجراء غير معروفة ({quoi})، لذلك لا يبدأ شيء. طُلب التصريح "
+              "#{id}: وافق عليه بالأمر « commander auth-decide {id} approve »، أو اضبط الأسعار في .env، "
+              "أو نفّذ « commander modeles-rafraichir <projet> » لملء الجدول من المزود. هذا التنبيه لا "
+              "يتكرر، والتصريح ينتهي بعد {heures} ساعة.",
     },
     "err_cout_inconnu_bloque": {
         "fr": "Prix non configures : action bloquee jusqu'a l'approbation de l'autorisation #{id} "
-              "(« commander auth-decide {id} approve »), ou jusqu'a ce que les prix soient renseignes dans .env.",
+              "(« commander auth-decide {id} approve »), ou jusqu'a ce que les prix soient renseignes "
+              "dans .env ou lus chez le fournisseur (« commander modeles-rafraichir <projet> »).",
         "en": "Prices not configured: action blocked until authorization #{id} is approved "
-              "(« commander auth-decide {id} approve »), or until the prices are set in .env.",
+              "(« commander auth-decide {id} approve »), or until the prices are set in .env or "
+              "fetched from the provider (« commander modeles-rafraichir <project> »).",
         "ar": "الأسعار غير مضبوطة: الإجراء موقوف حتى الموافقة على التصريح #{id} "
-              "(« commander auth-decide {id} approve »)، أو حتى ضبط الأسعار في .env.",
+              "(« commander auth-decide {id} approve »)، أو حتى ضبط الأسعار في .env أو استرجاعها من "
+              "المزود (« commander modeles-rafraichir <projet> »).",
     },
     "err_cout_inconnu_refuse": {
         "fr": "Prix non configures : l'approbation « cout inconnu » a ete refusee pour ce projet, l'action "
@@ -649,11 +784,14 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "err_cout_inconnu_expire": {
         "fr": "L'approbation « cout inconnu » a expire ({heures} heures). Autorisation #{id} demandee : "
-              "reapprouve-la avec « commander auth-decide {id} approve », ou renseigne les prix dans .env.",
+              "reapprouve-la avec « commander auth-decide {id} approve », ou renseigne les prix dans .env "
+              "ou lance « commander modeles-rafraichir <projet> ».",
         "en": "The « unknown cost » approval has expired ({heures} hours). Authorization #{id} requested: "
-              "approve it again with « commander auth-decide {id} approve », or set the prices in .env.",
+              "approve it again with « commander auth-decide {id} approve », or set the prices in .env "
+              "or run « commander modeles-rafraichir <project> ».",
         "ar": "انتهت الموافقة على «التكلفة غير المعروفة» ({heures} ساعة). طُلب التصريح #{id}: "
-              "وافق عليه مجدداً بالأمر « commander auth-decide {id} approve »، أو اضبط الأسعار في .env.",
+              "وافق عليه مجددا بالأمر « commander auth-decide {id} approve »، أو اضبط الأسعار في .env "
+              "أو نفّذ « commander modeles-rafraichir <projet> ».",
     },
     "err_permission": {
         "fr": "Action non autorisee : {action} (demande-la avec « commander auth-request {projet} {action} »)",

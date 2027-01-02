@@ -2,6 +2,7 @@
 import os
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 from ai_commander.config import settings
 from ai_commander.core import multifile
@@ -53,8 +54,10 @@ class LLMProducer:
         "demanderait de sortir de ce cadre."
     )
 
-    def __init__(self, llm: LLMClient):
+    def __init__(self, llm: LLMClient, prices: Callable[[], tuple[float, float]] | None = None):
         self.llm = llm
+        # Prix en vigueur (catalogue pour le modele choisi, sinon .env). None : .env seulement.
+        self.prices = prices
 
     def send(self, request: MissionRequest) -> MissionResult:
         user = (
@@ -63,7 +66,8 @@ class LLMProducer:
         )
         resp = self.llm.complete(self.SYSTEM, user, max_tokens=4000)
         return MissionResult(
-            content=resp.text.strip(), claimed_success=True, cost=cost_of(resp),
+            content=resp.text.strip(), claimed_success=True,
+            cost=cost_of(resp, self.prices() if self.prices is not None else None),
             tokens_in=resp.tokens_in, tokens_out=resp.tokens_out, tokens_estimated=resp.estimated,
         )
 
