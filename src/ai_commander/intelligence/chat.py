@@ -362,7 +362,8 @@ class ChatEngine:
         ]
         producers = [f"{pr.name} (type {pr.kind}, cout estime par appel {pr.est_cost_per_call})"
                      for pr in self.store.list_producers()]
-        authorizations = [f"#{a.id} [{a.decision.value}] {a.action}" for a in s["autorisations"]]
+        authorizations = [f"#{a.id} [{self.commander.describe_authorization(a)['etat']}] {a.action}"
+                          for a in s["autorisations"]]
         budget = "aucun" if s["budget"] is None else f"{s['budget']:.4f}"
         lines = [
             f"PROJET #{p.id} : {p.name}",

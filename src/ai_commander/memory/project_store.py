@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS authorizations (
     action TEXT NOT NULL,
     decision TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    decided_at TEXT
+    decided_at TEXT,
+    revoked_at TEXT
 );
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,7 +140,8 @@ CREATE TABLE IF NOT EXISTS standing_grants (
     max_uses INTEGER,
     uses INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    revoked_at TEXT
+    revoked_at TEXT,
+    expires_at TEXT
 );
 """
 
@@ -175,6 +177,12 @@ class ProjectStore:
         if not pending and "usage_log" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
             pending = "tokens_estimated" not in cols
+        if not pending and "authorizations" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
+            pending = "revoked_at" not in cols
+        if not pending and "standing_grants" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(standing_grants)")}
+            pending = "expires_at" not in cols
         if not pending:
             return
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -194,6 +202,12 @@ class ProjectStore:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
         if "tokens_estimated" not in cols:
             self.conn.execute("ALTER TABLE usage_log ADD COLUMN tokens_estimated INTEGER NOT NULL DEFAULT 0")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
+        if "revoked_at" not in cols:
+            self.conn.execute("ALTER TABLE authorizations ADD COLUMN revoked_at TEXT")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(standing_grants)")}
+        if "expires_at" not in cols:
+            self.conn.execute("ALTER TABLE standing_grants ADD COLUMN expires_at TEXT")
         self.conn.commit()
 
     def close(self) -> None:
@@ -298,7 +312,8 @@ class ProjectStore:
     def _row_to_auth(self, r: sqlite3.Row) -> Authorization:
         return Authorization(
             id=r["id"], project_id=r["project_id"], action=r["action"],
-            decision=AuthDecision(r["decision"]), created_at=r["created_at"], decided_at=r["decided_at"],
+            decision=AuthDecision(r["decision"]), created_at=r["created_at"],
+            decided_at=r["decided_at"], revoked_at=r["revoked_at"],
         )
 
     def get_authorization(self, auth_id: int) -> Authorization | None:
@@ -316,6 +331,10 @@ class ProjectStore:
             "UPDATE authorizations SET decision = ?, decided_at = ? WHERE id = ?",
             (decision.value, now_iso(), auth_id),
         )
+
+    def revoke_authorization(self, auth_id: int) -> None:
+        """Retire une autorisation (accordee ou en attente) sans effacer son histoire."""
+        self._exec("UPDATE authorizations SET revoked_at = ? WHERE id = ?", (now_iso(), auth_id))
 
     # ---- journal
     def log_event(self, project_id: int | None, kind: str, detail: str) -> None:
@@ -626,12 +645,15 @@ class ProjectStore:
         return StandingGrant(
             id=r["id"], project_id=r["project_id"], category=r["category"], max_uses=r["max_uses"],
             uses=r["uses"], created_at=r["created_at"], revoked_at=r["revoked_at"],
+            expires_at=r["expires_at"],
         )
 
-    def add_grant(self, project_id: int, category: str, max_uses: int | None) -> int:
+    def add_grant(self, project_id: int, category: str, max_uses: int | None,
+                  expires_at: str | None = None) -> int:
         return self._insert(
-            "INSERT INTO standing_grants (project_id, category, max_uses, uses, created_at) VALUES (?, ?, ?, 0, ?)",
-            (project_id, category, max_uses, now_iso()),
+            "INSERT INTO standing_grants (project_id, category, max_uses, uses, created_at, expires_at) "
+            "VALUES (?, ?, ?, 0, ?, ?)",
+            (project_id, category, max_uses, now_iso(), expires_at),
         )
 
     def get_grant(self, grant_id: int) -> StandingGrant | None:

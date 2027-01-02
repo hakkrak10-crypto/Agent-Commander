@@ -71,6 +71,7 @@ class Authorization:
     decision: AuthDecision
     created_at: str
     decided_at: str | None
+    revoked_at: str | None = None
 
 
 @dataclass
@@ -132,7 +133,11 @@ class MemoryItem:
 
 @dataclass
 class StandingGrant:
-    """Autorisation permanente par categorie (mode autorise)."""
+    """Autorisation permanente par categorie (mode autorise).
+
+    `expires_at` vide : duree illimitee, mais toujours limitee par `max_uses`,
+    listable et revocable.
+    """
     id: int
     project_id: int
     category: str
@@ -140,6 +145,7 @@ class StandingGrant:
     uses: int
     created_at: str
     revoked_at: str | None
+    expires_at: str | None = None
 
 
 @dataclass

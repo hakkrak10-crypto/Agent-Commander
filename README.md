@@ -80,7 +80,7 @@ Le code :
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 55 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 57 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -118,7 +118,7 @@ Les tests :
 ## Mode autorise (autonomie encadree)
 
     commander mode-set 1 autorise
-    commander grant 1 "envoyer_mission:muse" --max-uses 10   # autorisation permanente, limitee
+    commander grant 1 "envoyer_mission:muse" --max-uses 10 --hours 8   # autorisation permanente, limitee
     commander autopilot 1 muse                               # envoie, verifie, corrige ; S'ARRETE avant ta validation
     commander grants 1 ; commander grant-revoke 1 ; commander mode-set 1 assiste
 
@@ -325,7 +325,7 @@ Une demande suit toujours le meme trajet, et chaque etape a son garde-fou. Aucun
 1. **La demande devient un projet.** `project-create` cree le projet, puis les objectifs, les contraintes et le budget. Garde-fou : un budget negatif est refuse ; un budget non defini veut dire « aucune verification de cout », pas « gratuit ».
 2. **Le projet devient un plan.** `plan` envoie la description, les objectifs, les contraintes et la memoire pertinente au LLM. La reponse est traitee comme une donnee non fiable : JSON strict, 15 taches au plus, 8 criteres au plus par tache, dependances uniquement vers des taches placees avant. Le plan est garde en attente dans les reglages (`plan:<projet>`), rien n'est cree. `plan-accept` cree les taches, `plan-reject` le jette. Garde-fou : un plan invalide leve une erreur et rien n'est enregistre ; la memoire envoyee au modele est annotee comme donnee, pas comme instruction. La planification coute de l'argent : le budget est verifie avant l'appel, avec une borne haute (entree estimee + plafond de sortie), et le modele n'est pas appele si elle depasse.
 3. **Le plan devient des taches.** Chaque tache a un titre, des criteres et des prerequis. Une tache ne peut passer « prete » que si tous ses prerequis sont « validee » : sinon `DependencyError`.
-4. **L'autorisation.** Avant tout envoi, l'action `envoyer_mission:<producteur>` doit etre autorisee. Refus par defaut : sans decision explicite, rien ne part, et le refus est journalise.
+4. **L'autorisation.** Avant tout envoi, l'action `envoyer_mission:<producteur>` doit etre autorisee. Refus par defaut : sans decision explicite valable, rien ne part, et le refus est journalise. Une approbation ne vaut plus autorisation permanente : elle couvre `AI_COMMANDER_AUTH_APPROVAL_HOURS` heures (24 par defaut), puis il faut la redonner ; elle se liste (`auth-list`) avec son etat et se retire (`auth-revoke`). Un refus, lui, ne se perime pas.
 5. **La tache devient une mission.** `mission-create` fige un brief (nom du projet, description, objectifs, contraintes, tache, criteres). `mission-run` verifie alors, dans cet ordre : arret d'urgence, permission, limite de 3 tentatives, budget (depense + cout estime du producteur <= budget). Puis l'adaptateur envoie et le livrable est stocke avec sa version, egale au numero de tentative, et l'annonce de succes du producteur.
 6. **Le livrable est evalue.** `evaluate` lance le controle « livrable non vide » puis chaque critere. `executer_ok` passe par le bac a sable, dans un dossier neuf par livrable, pour qu'aucun fichier residuel d'une autre mission ne puisse masquer un livrable incomplet. Le rapport compare l'annonce du producteur aux controles reellement effectues et liste a part ce qui demande ton jugement. Aucun statut ne dit « certifie ».
 7. **Un echec devient une correction.** `correct` n'est possible qu'apres un `echec`, et le brief de correction ne contient que les ecarts constates. Nouvelle tentative sur la meme mission, compteur +1. A 3 tentatives, la mission passe « bloquee » et une lecon strategique est enregistree.
@@ -338,7 +338,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 
 | Garde-fou | Ou il s'applique | Ce qu'il fait |
 |---|---|---|
-| Refus par defaut | toute action protegee | sans decision explicite (ou autorisation permanente active en mode autorise), l'action est refusee et journalisee |
+| Refus par defaut | toute action protegee | sans decision explicite encore valable (ou autorisation permanente active en mode autorise), l'action est refusee et journalisee ; une approbation expire au bout de 24 h (reglable), un refus non |
 | Budget | avant chaque depense (planification, discussion, envoi d'une mission) | depense + cout estime au-dessus du budget : refus, journal, rien ne part et le modele n'est pas appele |
 | Prix non configures | toute action facturee (plan, chat, producteur `llm`) | un avertissement unique, puis blocage jusqu'a approbation explicite valable 24 h (`AI_COMMANDER_COST_APPROVAL_HOURS`) : rien ne demarre sur un cout inconnu |
 | Limite de tentatives | missions et corrections | 3 essais, puis mission « bloquee » et lecon enregistree |
@@ -371,14 +371,16 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 
 | Mode | Autorisations utilisees | Ce que le moteur peut faire seul | Ce qu'il ne fait jamais |
 |---|---|---|---|
-| `assiste` (defaut) | seulement les decisions explicites deja approuvees, action par action | envoyer une mission autorisee, executer une commande autorisee | changer de mode, valider une tache, ignorer un refus |
-| `autorise` | les autorisations permanentes actives, par categorie, avec limite d'utilisations | enchainer envoi, verification et correction dans le perimetre (`autopilot`) | valider a ta place, ignorer un refus explicite, continuer sans autorisation |
+| `assiste` (defaut) | seulement les decisions explicites encore valables, action par action (une approbation couvre 24 h) | envoyer une mission autorisee, executer une commande autorisee | changer de mode, valider une tache, ignorer un refus |
+| `autorise` | les autorisations permanentes actives, par categorie, avec limite d'utilisations et duree facultative | enchainer envoi, verification et correction dans le perimetre (`autopilot`) | valider a ta place, ignorer un refus explicite, continuer sans autorisation |
 
 Ordre de decision pour une action protegee :
 
-1. une decision explicite sur cette action l'emporte, y compris un refus ;
-2. sinon, en mode `autorise` seulement, une autorisation permanente active peut la couvrir (et consomme une utilisation) ;
+1. une decision explicite encore valable sur cette action l'emporte, y compris un refus (une approbation expire au bout de 24 h par defaut, `AI_COMMANDER_AUTH_APPROVAL_HOURS` ; un refus ne se perime pas) ;
+2. sinon, en mode `autorise` seulement, une autorisation permanente active peut la couvrir (non revoquee, non expiree, utilisations restantes) et consomme une utilisation ;
 3. sinon, refus.
+
+Une autorisation revoquee ne redevient jamais une approbation : la revocation retire la decision, elle ne la retourne pas en refus, et le defaut s'applique.
 
 ### Permissions
 
@@ -387,6 +389,15 @@ Ordre de decision pour une action protegee :
 | `envoyer_mission:<producteur>` | envoyer une mission a ce producteur | `<producteur>` est le nom declare (`muse`, `kiro`...) ; `envoyer_mission:*` couvre tous les producteurs |
 | `executer_commande` | lancer une commande dans le bac a sable | utilisee par le critere `executer_ok` |
 | `cout_inconnu` | une action facturee quand les prix ne sont pas renseignes | demandee une seule fois ; sans approbation explicite, rien ne demarre. Une approbation expire au bout de 24 h (reglable), un refus non |
+
+Une autorisation accordee (n'importe laquelle) est bornee dans le temps, visible et revocable :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `auth-list <projet>` | liste les autorisations avec leur etat reel : `active`, `expiree`, `refusee`, `en_attente`, `revoquee`, et la date d'expiration |
+| `auth-revoke <autorisation>` | retire une autorisation (accordee ou en attente) : elle ne couvre plus rien, l'histoire reste au journal |
+
+La duree d'une approbation se regle avec `AI_COMMANDER_AUTH_APPROVAL_HOURS` (heures, 24 par defaut) ; une valeur absente, nulle, negative ou illisible garde 24 heures.
 
 ### Etats d'une tache
 
@@ -488,11 +499,13 @@ Autorisations, modes, arret :
 | Commande | Ce qu'elle fait |
 |---|---|
 | `auth-request <projet> <action>` | demande une autorisation |
-| `auth-decide <autorisation> approve\|deny` | approuve ou refuse |
+| `auth-decide <autorisation> approve\|deny` | approuve ou refuse (une approbation couvre 24 h par defaut) |
+| `auth-list <projet>` | liste les autorisations et leur etat reel (active, expiree, refusee, en attente, revoquee) |
+| `auth-revoke <autorisation>` | retire une autorisation, accordee ou en attente |
 | `mode-set <projet> assiste\|autorise` | change le mode d'autonomie |
 | `mode-show <projet>` | affiche le mode |
-| `grant <projet> <categorie> --max-uses <n>` | autorisation permanente, avec limite d'utilisations |
-| `grants <projet>` | liste les autorisations permanentes actives |
+| `grant <projet> <categorie> --max-uses <n> --hours <n>` | autorisation permanente, avec limite d'utilisations et duree facultative |
+| `grants <projet>` | liste les autorisations permanentes avec leur etat (active, expiree, epuisee, revoquee) |
 | `grant-revoke <autorisation>` | revoque une autorisation permanente |
 | `autopilot <tache> <producteur>` | mode autorise : enchaine envoi, verification, correction, sans jamais valider |
 | `stop` | arret d'urgence |

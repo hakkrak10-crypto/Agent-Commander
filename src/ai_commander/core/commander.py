@@ -36,6 +36,19 @@ def _hours_label(hours: float) -> str:
     return str(int(hours)) if float(hours).is_integer() else f"{hours:g}"
 
 
+def _expired(stamp: str | None) -> bool:
+    """Vrai si l'horodatage est passe. Un horodatage illisible compte comme expire."""
+    if not stamp:
+        return False
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except ValueError:
+        return True
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment <= datetime.now(timezone.utc)
+
+
 class Commander:
     def __init__(self, store: ProjectStore):
         self.store = store
@@ -191,6 +204,48 @@ class Commander:
         self.store.log_event(auth.project_id, "autorisation_" + decision.value, auth.action)
         return self.store.get_authorization(auth_id)
 
+    def revoke_authorization(self, auth_id: int) -> Authorization:
+        """Retire une autorisation (accordee ou en attente). Rien n'est efface : c'est trace."""
+        auth = self.store.get_authorization(auth_id)
+        if auth is None:
+            raise ValueError(f"Autorisation {auth_id} introuvable")
+        if auth.revoked_at:
+            raise ValueError(f"Autorisation {auth_id} deja revoquee")
+        self.store.revoke_authorization(auth_id)
+        self.store.log_event(auth.project_id, "autorisation_revoquee", auth.action)
+        return self.store.get_authorization(auth_id)
+
+    def describe_authorization(self, auth: Authorization) -> dict:
+        """Etat lisible d'une autorisation : active, expiree, refusee, en attente, revoquee."""
+        hours = settings.authorization_hours()
+        expires_at = None
+        if auth.decision == AuthDecision.APPROUVEE and auth.decided_at:
+            try:
+                moment = datetime.fromisoformat(auth.decided_at)
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=timezone.utc)
+                expires_at = (moment + timedelta(hours=hours)).isoformat(timespec="seconds")
+            except ValueError:
+                expires_at = None
+        if auth.revoked_at:
+            etat = "revoquee"
+        elif auth.decision == AuthDecision.EN_ATTENTE:
+            etat = "en_attente"
+        elif auth.decision == AuthDecision.REFUSEE:
+            etat = "refusee"
+        elif _approved_recently(auth.decided_at, hours):
+            etat = "active"
+        else:
+            etat = "expiree"
+        return {"id": auth.id, "action": auth.action, "decision": auth.decision.value,
+                "etat": etat, "cree": auth.created_at, "decide": auth.decided_at,
+                "expire": expires_at, "revoque": auth.revoked_at}
+
+    def list_authorizations(self, project_id: int) -> list[dict]:
+        """Autorisations d'un projet, avec leur etat reel (pas seulement la decision)."""
+        return [self.describe_authorization(a)
+                for a in self.store.list_authorizations(project_id)]
+
     # ---- modes d'autonomie (assiste par defaut) et autorisations permanentes
     def get_mode(self, project_id: int) -> str:
         return self.store.get_setting(f"mode:{project_id}", "assiste")
@@ -203,16 +258,23 @@ class Commander:
         self.store.set_setting(f"mode:{project_id}", mode)
         self.store.log_event(project_id, "mode_modifie", mode)
 
-    def add_grant(self, project_id: int, category: str, max_uses: int | None = None) -> StandingGrant:
+    def add_grant(self, project_id: int, category: str, max_uses: int | None = None,
+                  hours: float | None = None) -> StandingGrant:
         self._project(project_id)
         category = (category or "").strip()
         if not category or " " in category:
             raise ValueError("Categorie invalide (ex. envoyer_mission:redacteur, envoyer_mission:*, executer_commande)")
         if max_uses is not None and max_uses < 1:
             raise ValueError("max_uses doit etre >= 1")
-        grant_id = self.store.add_grant(project_id, category, max_uses)
+        expires_at = None
+        if hours is not None:
+            if hours <= 0:
+                raise ValueError("hours doit etre > 0")
+            expires_at = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat(timespec="seconds")
+        grant_id = self.store.add_grant(project_id, category, max_uses, expires_at)
+        duree = f", {_hours_label(hours)} h" if hours is not None else ""
         self.store.log_event(project_id, "autorisation_permanente_creee",
-                             f"{category} (max {max_uses if max_uses else 'illimite'})")
+                             f"{category} (max {max_uses if max_uses else 'illimite'}{duree})")
         return self.store.get_grant(grant_id)
 
     def revoke_grant(self, grant_id: int) -> None:
@@ -225,18 +287,46 @@ class Commander:
     def list_grants(self, project_id: int, active_only: bool = True) -> list[StandingGrant]:
         return self.store.list_grants(project_id, active_only)
 
+    def describe_grant(self, grant: StandingGrant) -> dict:
+        """Etat lisible d'une autorisation permanente : active, expiree, epuisee, revoquee."""
+        if grant.revoked_at:
+            etat = "revoquee"
+        elif _expired(grant.expires_at):
+            etat = "expiree"
+        elif grant.max_uses is not None and grant.uses >= grant.max_uses:
+            etat = "epuisee"
+        else:
+            etat = "active"
+        return {"id": grant.id, "categorie": grant.category, "usages": grant.uses,
+                "max": grant.max_uses, "cree": grant.created_at,
+                "expire": grant.expires_at, "revoque": grant.revoked_at, "etat": etat}
+
     def _matching_grant(self, project_id: int, action: str) -> StandingGrant | None:
         for g in self.store.list_grants(project_id, active_only=True):
+            if _expired(g.expires_at):
+                continue
             matches = g.category == action or (g.category.endswith("*") and action.startswith(g.category[:-1]))
             if matches and (g.max_uses is None or g.uses < g.max_uses):
                 return g
         return None
 
     def _explicit_decision(self, project_id: int, action: str) -> bool | None:
-        """Derniere decision explicite de l'utilisateur pour cette action (None si aucune)."""
+        """Derniere decision explicite encore valable pour cette action (None si aucune).
+
+        Une approbation ne vaut plus autorisation permanente : elle couvre
+        AI_COMMANDER_AUTH_APPROVAL_HOURS heures (24 par defaut), puis elle ne couvre
+        plus rien et il faut la redonner. Un refus ne se perime pas. Une revocation
+        retire la decision sans la transformer en refus : c'est le defaut qui s'applique.
+        """
+        hours = settings.authorization_hours()
         for auth in reversed(self.store.list_authorizations(project_id)):
-            if auth.action == action and auth.decision != AuthDecision.EN_ATTENTE:
-                return auth.decision == AuthDecision.APPROUVEE
+            if auth.action != action or auth.decision == AuthDecision.EN_ATTENTE:
+                continue
+            if auth.revoked_at:
+                return None
+            if auth.decision == AuthDecision.REFUSEE:
+                return False
+            return True if _approved_recently(auth.decided_at, hours) else None
         return None
 
     def is_allowed(self, project_id: int, action: str) -> bool:
@@ -278,6 +368,8 @@ class Commander:
         for auth in reversed(self.store.list_authorizations(project_id)):
             if auth.action != COST_ACTION or auth.decision == AuthDecision.EN_ATTENTE:
                 continue
+            if auth.revoked_at:
+                return None, auth.id, False   # revoquee : plus aucune decision, rien d'expire
             if auth.decision == AuthDecision.REFUSEE:
                 return False, auth.id, False
             if _approved_recently(auth.decided_at, hours):
@@ -303,7 +395,7 @@ class Commander:
             raise CostUnknown(i18n.t("err_cout_inconnu_refuse", projet=project_id))
         pending = [
             a for a in self.store.list_authorizations(project_id)
-            if a.action == COST_ACTION and a.decision == AuthDecision.EN_ATTENTE
+            if a.action == COST_ACTION and a.decision == AuthDecision.EN_ATTENTE and not a.revoked_at
         ]
         if pending:
             raise CostUnknown(i18n.t("err_cout_inconnu_bloque", id=pending[-1].id))

@@ -50,22 +50,37 @@ def price_out() -> float:
     return _float_env("AI_COMMANDER_PRICE_OUT")
 
 DEFAULT_COST_APPROVAL_HOURS = 24.0
+DEFAULT_AUTHORIZATION_HOURS = 24.0
 
 
-def cost_approval_hours() -> float:
-    """Validite d'une approbation « cout inconnu », en heures (defaut 24).
+def _positive_hours(name: str, default: float) -> float:
+    """Duree en heures lue dans l'environnement.
 
-    Une valeur absente, nulle, negative ou illisible retombe sur le defaut : une variable
-    mal remplie ne peut pas desactiver la regle par accident.
+    Une valeur absente, nulle, negative ou illisible retombe sur le defaut : une
+    variable mal remplie ne peut pas desactiver une borne par accident.
     """
-    raw = os.environ.get("AI_COMMANDER_COST_APPROVAL_HOURS", "").strip()
+    raw = os.environ.get(name, "").strip()
     if not raw:
-        return DEFAULT_COST_APPROVAL_HOURS
+        return default
     try:
         value = float(raw)
     except ValueError:
-        return DEFAULT_COST_APPROVAL_HOURS
-    return value if value > 0 else DEFAULT_COST_APPROVAL_HOURS
+        return default
+    return value if value > 0 else default
+
+
+def cost_approval_hours() -> float:
+    """Validite d'une approbation « cout inconnu », en heures (defaut 24)."""
+    return _positive_hours("AI_COMMANDER_COST_APPROVAL_HOURS", DEFAULT_COST_APPROVAL_HOURS)
+
+
+def authorization_hours() -> float:
+    """Validite d'une approbation d'action, en heures (defaut 24).
+
+    Une approbation n'est plus une autorisation permanente : elle couvre les
+    actions de cette duree, puis il faut la redonner. Un refus, lui, ne se perime pas.
+    """
+    return _positive_hours("AI_COMMANDER_AUTH_APPROVAL_HOURS", DEFAULT_AUTHORIZATION_HOURS)
 
 
 def prices_configured() -> bool:

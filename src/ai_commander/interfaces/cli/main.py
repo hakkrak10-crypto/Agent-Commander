@@ -113,6 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
                        "help": "racine des missions (defaut AI_COMMANDER_MUSE_WORK)"}))
     add("auth-request", "Demander une autorisation", ("project_id", ID), ("action", {}))
     add("auth-decide", "Approuver ou refuser", ("auth_id", ID), ("decision", {"choices": ["approve", "deny"]}))
+    add("auth-list", "Lister les autorisations et leur etat reel (active, expiree, refusee, revoquee)",
+        ("project_id", ID))
+    add("auth-revoke", "Retirer une autorisation (accordee ou en attente)", ("auth_id", ID))
     add("show", "Etat complet d'un projet", ("project_id", ID))
     add("log", "Journal d'un projet", ("project_id", ID))
     add("stop", "Arret d'urgence")
@@ -122,7 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
         ("mode", {"choices": ["assiste", "autorise"]}))
     add("mode-show", "Afficher le mode d'autonomie", ("project_id", ID))
     add("grant", "Autorisation permanente par categorie (mode autorise)", ("project_id", ID), ("category", {}),
-        ("--max-uses", {"type": int, "default": None}))
+        ("--max-uses", {"type": int, "default": None}),
+        ("--hours", {"type": float, "default": None,
+                     "help": "duree de validite en heures (defaut : sans limite de temps)"}))
     add("grants", "Lister les autorisations permanentes", ("project_id", ID))
     add("grant-revoke", "Revoquer une autorisation permanente", ("grant_id", ID))
     add("autopilot", "Mode autorise : envoyer, verifier, corriger dans le perimetre (jamais de validation auto)",
@@ -186,7 +191,10 @@ def show_project(ctx: Context, project_id: int) -> None:
         print(i18n.t("aucune_mission"))
     print(i18n.t("label_autorisations"))
     for a in s["autorisations"] or []:
-        print(i18n.t("autorisation_ligne", id=a.id, decision=a.decision.value, action=a.action))
+        # L'etat reel (active, expiree, refusee, revoquee) et non la decision brute :
+        # une approbation expiree ou retiree ne doit pas s'afficher comme un accord.
+        print(i18n.t("autorisation_ligne", id=a.id,
+                     decision=ctx.commander.describe_authorization(a)["etat"], action=a.action))
     if not s["autorisations"]:
         print(i18n.t("aucune_autorisation"))
 
@@ -393,6 +401,22 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
     elif cmd == "auth-decide":
         a = c.decide_authorization(args.auth_id, args.decision == "approve")
         print(i18n.t("autorisation_decision", id=a.id, decision=a.decision.value))
+        etat = c.describe_authorization(a)
+        if etat["expire"]:
+            print(f"Valable jusqu'au {etat['expire']} "
+                  f"(AI_COMMANDER_AUTH_APPROVAL_HOURS, {settings.authorization_hours():g} h).")
+    elif cmd == "auth-list":
+        lignes = c.list_authorizations(args.project_id)
+        if not lignes:
+            print("Aucune autorisation pour ce projet.")
+        for a in lignes:
+            details = f", expire le {a['expire']}" if a["expire"] else ""
+            if a["revoque"]:
+                details = f" (le {a['revoque']})"
+            print(f"  #{a['id']} {a['action']} : {a['etat']}{details}")
+    elif cmd == "auth-revoke":
+        a = c.revoke_authorization(args.auth_id)
+        print(f"Autorisation #{a.id} retiree ({a.action}) : elle ne couvre plus rien.")
     elif cmd == "show":
         show_project(ctx, args.project_id)
     elif cmd == "log":
@@ -408,14 +432,17 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
     elif cmd == "mode-show":
         print(c.get_mode(args.project_id))
     elif cmd == "grant":
-        g = c.add_grant(args.project_id, args.category, args.max_uses)
+        g = c.add_grant(args.project_id, args.category, args.max_uses, args.hours)
         print(i18n.t("grant_cree", id=g.id, categorie=g.category,
                      max=g.max_uses or i18n.t("grant_illimite"),
                      mode=c.get_mode(args.project_id)))
+        if g.expires_at:
+            print(f"Valable jusqu'au {g.expires_at}.")
     elif cmd == "grants":
         for g in c.list_grants(args.project_id) or []:
             print(i18n.t("grant_ligne", id=g.id, categorie=g.category, uses=g.uses,
-                         max=g.max_uses or i18n.t("grant_illimite")))
+                         max=g.max_uses or i18n.t("grant_illimite"))
+                  + f" [{c.describe_grant(g)['etat']}]")
         if not c.list_grants(args.project_id):
             print(i18n.t("aucune_grant"))
     elif cmd == "grant-revoke":
