@@ -3,6 +3,7 @@ from typing import Callable
 
 from ai_commander.core.errors import ProducerError
 from ai_commander.core.models import Producer
+from ai_commander.integrations import model_catalog
 from ai_commander.integrations.llm import LLMClient
 from ai_commander.memory.project_store import ProjectStore
 from ai_commander.producers.adapters import KiroProducer, LLMProducer, MuseProducer, SimulatedProducer
@@ -47,7 +48,8 @@ class ProducerRegistry:
         elif profile.kind == "llm":
             if self.llm_factory is None:
                 raise ProducerError("Aucun client LLM configure")
-            adapter = LLMProducer(self.llm_factory())
+            adapter = LLMProducer(self.llm_factory(),
+                                  prices=lambda: model_catalog.effective_prices(self.store))
         elif profile.kind == "kiro":
             adapter = KiroProducer()
         elif profile.kind == "muse":

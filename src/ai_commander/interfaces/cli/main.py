@@ -11,6 +11,7 @@ from ai_commander.core.errors import CommanderError, KnowledgeError
 from ai_commander.core.models import TaskStatus
 from ai_commander.execution.command_gateway import CommandGateway
 from ai_commander.execution.sandbox import Sandbox
+from ai_commander.integrations import model_catalog
 from ai_commander.integrations.llm import make_client
 from ai_commander.integrations.web import WebGateway
 from ai_commander.intelligence import planner, research
@@ -93,6 +94,14 @@ def build_parser() -> argparse.ArgumentParser:
     add("missions", "Lister les missions", ("project_id", ID))
     add("cost", "Couts et consommation", ("project_id", ID))
     add("resources", "Comparer les producteurs", ("capability", {"nargs": "?", "default": None}))
+    add("modeles", "Lister les fournisseurs et leurs modeles, marquer le defaut et le choix",
+        ("--fournisseur", {"default": None, "help": "limiter a un fournisseur (ex. openrouter, nous)"}))
+    add("modele-choisir", "Choisir un modele du catalogue (identifiant inconnu refuse)", ("modele", {}))
+    add("modeles-prix", "Prix en cache (par million de jetons) et leur date de recuperation",
+        ("--modele", {"default": None, "help": "afficher un modele precis"}),
+        ("--tous", {"action": "store_true", "help": "tous les modeles en cache"}))
+    add("modeles-rafraichir", "Lire les prix chez OpenRouter et les mettre en cache (permission acceder_web)",
+        ("project_id", ID))
     add("thumbnail", "Mission thumbnail : brief, producteur, attente, verdict", ("sujet", {}),
         ("--titre", {"default": None, "help": "titre EXACT a afficher (defaut : le sujet)"}),
         ("--format", {"choices": list(thumbnail_module.FORMATS), "default": "vertical"}),
@@ -286,6 +295,85 @@ def render_research(report: dict) -> str:
     return "\n".join(lignes)
 
 
+def price_line(row: dict) -> str:
+    """Une ligne de prix : modele, entree / sortie par million, support des outils."""
+    outils = i18n.t("modeles_marque_outils") if row["supports_tools"] else ""
+    return i18n.t("modeles_prix_ligne", modele=row["model_id"], entree=f"{row['price_in']:g}",
+                  sortie=f"{row['price_out']:g}", outils=outils)
+
+
+def render_selection(ctx: Context) -> list[str]:
+    """Modele choisi, modele reellement configure, et base de prix en vigueur.
+
+    L'ecart entre les deux est affiche, jamais tu : un calcul de cout qui ne decrit pas
+    l'appel reel serait un chiffre faux presenté comme sur.
+    """
+    chosen = model_catalog.selected_model(ctx.store)
+    lignes = [i18n.t("modeles_choisi", modele=chosen) if chosen else i18n.t("modeles_aucun_choisi")]
+    configured = settings.llm_model()
+    lignes.append(i18n.t("modeles_configure", modele=configured))
+    if chosen and chosen != configured:
+        lignes.append(i18n.t("modeles_ecart", modele=chosen))
+    basis = model_catalog.price_basis(ctx.store)
+    if basis["source"] == "catalogue":
+        lignes.append(i18n.t("modeles_base_catalogue", modele=basis["modele"], date=basis["date"]))
+    elif basis["source"] == "env":
+        lignes.append(i18n.t("modeles_base_env", entree=f"{basis['entree']:g}",
+                             sortie=f"{basis['sortie']:g}"))
+    else:
+        lignes.append(i18n.t("modeles_base_aucune"))
+    return lignes
+
+
+def render_models(ctx: Context, fournisseur: str | None = None) -> str:
+    """Liste du catalogue : fournisseurs, modeles, defaut, choix, prix deja en cache."""
+    catalog = model_catalog.load_catalog()
+    lignes = [i18n.t("modeles_instantane", date=catalog.snapshot_at),
+              i18n.t("modeles_entete", fournisseurs=len(catalog.providers), modeles=len(catalog.ids()))]
+    chosen = model_catalog.selected_model(ctx.store)
+    for name, provider in catalog.providers.items():
+        if fournisseur and name != fournisseur:
+            continue
+        lignes.append(i18n.t("modeles_fournisseur", nom=provider.display_name or name,
+                             n=len(provider.models), defaut=provider.default or i18n.t("liste_vide")))
+        for entry in provider.models:
+            marques = i18n.t("modeles_marque_defaut") if entry.is_default else ""
+            if entry.id == chosen:
+                marques += i18n.t("modeles_marque_choisi")
+            row = ctx.store.get_model_price(entry.id)
+            if row and row["price_in"] > 0 and row["price_out"] > 0:
+                marques += i18n.t("modeles_marque_prix", entree=f"{row['price_in']:g}",
+                                  sortie=f"{row['price_out']:g}", date=row["fetched_at"][:10])
+                if row["supports_tools"]:
+                    marques += i18n.t("modeles_marque_outils")
+            lignes.append(i18n.t("modeles_ligne", id=entry.id, marques=marques))
+    lignes += render_selection(ctx)
+    return "\n".join(lignes)
+
+
+def render_prices(ctx: Context, modele: str | None = None, tous: bool = False) -> str:
+    """Prix en cache : le resume, puis le modele demande, choisi, ou tous."""
+    rows = ctx.store.list_model_prices()
+    if not rows:
+        return i18n.t("modeles_prix_vide")
+    lignes = [i18n.t("modeles_prix_resume", n=len(rows),
+                     date=ctx.store.model_prices_fetched_at() or i18n.t("liste_vide"),
+                     source=rows[0]["source"])]
+    if modele:
+        row = ctx.store.get_model_price(modele)
+        lignes.append(price_line(row) if row else i18n.t("modeles_prix_absent", modele=modele))
+    elif not tous:
+        chosen = model_catalog.selected_model(ctx.store)
+        if chosen:
+            row = ctx.store.get_model_price(chosen)
+            lignes.append(price_line(row) if row else i18n.t("modeles_prix_absent", modele=chosen))
+        else:
+            lignes.append(i18n.t("modeles_aucun_choisi"))
+    if tous:
+        lignes += [price_line(row) for row in rows]
+    return "\n".join(lignes)
+
+
 def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
                      new_session: bool) -> None:
     """Conversation interactive : chaque reponse peut proposer une action, rien ne part sans /confirm."""
@@ -426,6 +514,19 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
                 print(f"{libelle} : {u['cout']:.4f} ({u['appels']} appel(s){estimes})")
     elif cmd == "resources":
         print(render_report(producer_report(store, args.capability)))
+    elif cmd == "modeles":
+        print(render_models(ctx, args.fournisseur))
+    elif cmd == "modele-choisir":
+        fournisseur, entry = model_catalog.select(store, args.modele)
+        print(i18n.t("modele_choisi_ok", modele=entry.id, fournisseur=fournisseur))
+        if entry.id != settings.llm_model():
+            print(i18n.t("modeles_ecart", modele=entry.id))
+    elif cmd == "modeles-prix":
+        print(render_prices(ctx, args.modele, args.tous))
+    elif cmd == "modeles-rafraichir":
+        r = model_catalog.refresh_prices(store, ctx.web, args.project_id)
+        print(i18n.t("modeles_rafraichis", priced=r["priced"], sans_prix=r["sans_prix"],
+                     hors=r["hors_instantane"], date=r["date"]))
     elif cmd == "thumbnail":
         ctx.commander.ensure_running()
         brief = thumbnail_module.ThumbnailBrief(

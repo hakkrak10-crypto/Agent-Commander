@@ -143,6 +143,18 @@ CREATE TABLE IF NOT EXISTS standing_grants (
     revoked_at TEXT,
     expires_at TEXT
 );
+-- Prix par million de jetons, lus chez le fournisseur (catalogue de modeles) et caches ici
+-- avec leur date de recuperation. Aucune valeur n'est inventee : une ligne absente veut dire
+-- « prix inconnu », et 0 n'est jamais enregistre (0 = non renseigne, convention du depot).
+CREATE TABLE IF NOT EXISTS model_prices (
+    model_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT '',
+    price_in REAL NOT NULL,
+    price_out REAL NOT NULL,
+    supports_tools INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL,
+    source TEXT NOT NULL
+);
 """
 
 
@@ -170,7 +182,8 @@ class ProjectStore:
         names = {r["name"] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if "projects" not in names:
             return  # base neuve : rien a sauvegarder
-        pending = not {"memory_items", "standing_grants", "chat_sessions", "chat_messages"} <= names
+        pending = not {"memory_items", "standing_grants", "chat_sessions", "chat_messages",
+                       "model_prices"} <= names
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
@@ -236,6 +249,35 @@ class ProjectStore:
 
     def delete_setting(self, key: str) -> None:
         self._exec("DELETE FROM app_settings WHERE key = ?", (key,))
+
+    # ---- prix des modeles (cache local du catalogue)
+    def replace_model_prices(self, rows: list[dict], fetched_at: str, source: str) -> int:
+        """Remplace la table de prix en une transaction : tout ou rien, jamais un melange
+        de deux lectures. Chaque ligne : model_id, provider, price_in, price_out, supports_tools."""
+        values = [
+            (row["model_id"], row.get("provider", ""), float(row["price_in"]), float(row["price_out"]),
+             1 if row.get("supports_tools") else 0, fetched_at, source)
+            for row in rows
+        ]
+        with self.conn:
+            self.conn.execute("DELETE FROM model_prices")
+            self.conn.executemany(
+                "INSERT INTO model_prices (model_id, provider, price_in, price_out, supports_tools,"
+                " fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)", values)
+        return len(values)
+
+    def get_model_price(self, model_id: str) -> dict | None:
+        r = self.conn.execute("SELECT * FROM model_prices WHERE model_id = ?", (model_id,)).fetchone()
+        return dict(r) if r else None
+
+    def list_model_prices(self) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM model_prices ORDER BY model_id").fetchall()
+        return [dict(r) for r in rows]
+
+    def model_prices_fetched_at(self) -> str | None:
+        """Date de la derniere lecture des prix (None si la table est vide)."""
+        r = self.conn.execute("SELECT MAX(fetched_at) AS date FROM model_prices").fetchone()
+        return r["date"] if r and r["date"] else None
 
     # ---- projets
     def create_project(self, name: str, description: str = "") -> int:

@@ -16,7 +16,7 @@ volontaire, et c'est ce que verifient les tests de `tests/safety/`.
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 334 tests
+    uv run python -m unittest discover -s tests -t . -v      # 352 tests
     # tests seulement : pillow (images des tests) et poppler-utils (pdftotext) ;
     # la CI les installe, voir .github/workflows/python-tests.yml
     uv run commander demo                                    # chaine complete sans cle API
@@ -87,12 +87,15 @@ Le code :
     |   `-- runner.py                  enchaine choix, depot, attente et verdict pour la CLI
     |-- integrations/                  les services externes
     |   |-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
+    |   |-- model_catalog.py           catalogue de modeles : liste statique, choix, prix reels caches
+    |   |-- model-catalog.json         instantane du catalogue hermes-agent (MIT), repris tel quel
+    |   |-- MODEL-CATALOG.md           provenance, date, licence et limites de cet instantane
     |   `-- web.py                     lecture web securisee : adresses internes refusees, redirections revalidees
     |-- config/                        la configuration
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 58 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 62 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -182,6 +185,33 @@ Le critere `citations_verifiees` fait le meme travail pendant une evaluation et 
 permission : sans elle, le critere est « non verifiable » et AUCUNE requete ne part. Limite
 assumee : l'adresse est verifiee avant la connexion, donc un DNS maitrise peut changer la
 reponse entre-temps (DNS rebinding) ; un pare-feu sortant reste la vraie protection.
+
+## Catalogue de modeles et prix reels
+
+`commander modeles` liste les fournisseurs et leurs modeles depuis un instantane du catalogue
+hermes-agent : `src/ai_commander/integrations/model-catalog.json`, copie a l'identique du 2027-01-02,
+MIT, Copyright (c) 2025 Nous Research (provenance, date et licence dans `MODEL-CATALOG.md`, a cote).
+L'entree marquee `defaut` est signalee. `commander modele-choisir <id>` fixe le modele ; un
+identifiant inconnu est refuse, avec les identifiants proches. Le choix est enregistre en base et
+survit d'une execution a l'autre.
+
+Cet instantane est une liste de noms, pas une verite vivante : il ne dit ni prix, ni taille de
+contexte, ni capacite declaree. Les prix viennent d'ailleurs : de l'API OpenRouter
+(`/api/v1/models`), lue par la passerelle web, donc derriere la permission `acceder_web` et avec
+ses protections (SSRF, redirections, taille, duree). La lecture est explicite, jamais automatique :
+
+    commander modeles-rafraichir <projet>          # lit les prix, les met en cache avec leur date
+    commander modeles-prix [--modele <id>] [--tous]
+
+Les prix sont convertis en prix par million de jetons (entree et sortie) et alimentent la table
+utilisee par le calcul de cout : `Commander.current_prices()` renvoie les prix du modele choisi
+quand ils sont en cache, sinon ceux de `.env`. Un modele sans prix reste a cout inconnu : la regle
+du cout inconnu s'applique sans changement, et un prix a 0 n'est jamais enregistre (0 veut dire
+« non renseigne », pas « gratuit »).
+
+Le modele choisi fixe la base du calcul de cout ; le modele reellement appele reste
+`AI_COMMANDER_MODEL`. `commander modeles` affiche les deux et signale l'ecart, plutot que de
+laisser un chiffre qui ne decrit pas l'appel reel.
 
 ## Memoire (6 categories : session, projet, preferences, strategique, documentaire, contexte)
 
@@ -403,7 +433,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 | `memory/` | garder le projet en SQLite et se souvenir utilement | `project_store.py`, `memory_service.py` |
 | `knowledge/` | lire un PDF, une image, une fiche, avec verification | `pdf_reader.py`, `images.py`, `fiche.py` |
 | `production/` | missions visuelles (thumbnail, clip) briefees et verifiees | `thumbnail.py`, `clip.py` |
-| `integrations/` | appels aux modeles de langage | `llm.py` |
+| `integrations/` | appels aux modeles de langage, catalogue de modeles et prix reels | `llm.py`, `model_catalog.py`, `web.py` |
 | `config/` | configuration par `.env` | `settings.py` |
 | `interfaces/` | ligne de commande et serveur de test local | `cli/main.py`, `server/app.py` |
 
@@ -537,6 +567,15 @@ Producteurs et missions :
 | `resources [capacite]` | compare les producteurs sur des faits observes |
 | `thumbnail <sujet> --titre <titre> [--format] [--logos] [--attendre] [--mission]` | mission thumbnail : producteur, brief, attente, verdict |
 | `clip <sujet> [--duree] [--format] [--audio] [--sans-muse] [--attendre] [--mission]` | mission clip : producteur, brief, attente, verdict |
+
+Modeles et prix :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `modeles [--fournisseur <nom>]` | liste les fournisseurs et leurs modeles (instantane), marque le defaut et le choix, montre les prix deja en cache |
+| `modele-choisir <id>` | choisit un modele du catalogue ; un identifiant inconnu est refuse avec les proches |
+| `modeles-prix [--modele <id>] [--tous]` | prix en cache (par million de jetons) et leur date de recuperation |
+| `modeles-rafraichir <projet>` | lit les prix chez OpenRouter et les met en cache (permission `acceder_web`, lecture explicite) |
 
 Autorisations, modes, arret :
 

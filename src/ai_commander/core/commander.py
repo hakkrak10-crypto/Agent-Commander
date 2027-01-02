@@ -10,6 +10,7 @@ from ai_commander.core.errors import (  # noqa: F401  (re-exportes pour les autr
 from ai_commander.core.models import (
     AuthDecision, Authorization, MissionStatus, Project, StandingGrant, Task, TaskStatus, ValidationStatus,
 )
+from ai_commander.integrations import model_catalog
 from ai_commander.memory.memory_service import MemoryService
 from ai_commander.memory.project_store import ProjectStore
 
@@ -353,9 +354,18 @@ class Commander:
         self.store.log_event(project_id, "action_refusee", action)
         raise PermissionDenied(i18n.t("err_permission", action=action, projet=project_id))
 
-    # ---- prix non configures : cout inconnu
+    # ---- prix : la table du catalogue pour le modele choisi, sinon .env
+    def current_prices(self) -> tuple[float, float]:
+        """Prix utilises par le calcul de cout : (entree, sortie) par million de jetons.
+
+        Le modele choisi dans le catalogue fixe la base : ses prix recuperes chez le
+        fournisseur, caches en base. Sans prix pour ce modele, les prix de .env reprennent
+        la main. Aucun prix n'est devine.
+        """
+        return model_catalog.effective_prices(self.store)
+
     def prices_known(self) -> bool:
-        return settings.prices_configured()
+        return model_catalog.prices_known(self.store)
 
     def cost_decision(self, project_id: int) -> tuple[bool | None, int | None, bool]:
         """Derniere decision sur « cout inconnu » : (decision, id, expiree).

@@ -109,15 +109,16 @@ def propose_plan(llm: LLMClient, commander: Commander, project_id: int) -> Plan:
     """Demande un plan au LLM, le valide et le garde EN ATTENTE de validation."""
     commander.ensure_running()
     prompt = _project_prompt(commander, project_id)
+    prices = commander.current_prices()          # catalogue pour le modele choisi, sinon .env
     if is_billable(llm):
         # Prix non configures : avertissement unique, puis blocage jusqu'a approbation.
         commander.ensure_known_cost(project_id, "planification par le LLM")
         # Budget verifie AVANT l'appel : la planification coute de l'argent elle aussi.
-        commander.ensure_budget(project_id, estimate_call_cost(prompt, MAX_TOKENS),
+        commander.ensure_budget(project_id, estimate_call_cost(prompt, MAX_TOKENS, prices),
                                 "planification par le LLM")
     response = llm.complete(PLAN_SYSTEM, prompt, max_tokens=MAX_TOKENS)
     commander.store.add_usage(
-        project_id, None, None, cost_of(response), False, response.tokens_in, response.tokens_out
+        project_id, None, None, cost_of(response, prices), False, response.tokens_in, response.tokens_out
     )
     plan = parse_plan(response.text)
     commander.store.set_setting(_setting_key(project_id), json.dumps(asdict(plan), ensure_ascii=False))

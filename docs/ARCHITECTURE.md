@@ -39,6 +39,14 @@
   `AI_COMMANDER_COST_APPROVAL_HOURS` heures (24 par defaut, `settings.cost_approval_hours`)
   et se renouvelle en reapprouvant ; un refus ne se perime pas. Une valeur de duree absente,
   nulle ou illisible garde 24 h.
+- Catalogue de modeles : la liste vient d'un instantane MIT du depot hermes-agent
+  (`integrations/model-catalog.json`), date et jamais mis a jour tout seul ; les prix viennent de
+  l'API OpenRouter, lus par la passerelle web (permission `acceder_web`) sur demande explicite, et
+  caches en base avec leur date (table `model_prices`). Aucune lecture automatique : le calcul de
+  cout ne part jamais sur le reseau. Le modele choisi fixe la base de prix
+  (`Commander.current_prices`), `.env` prend le relais quand ce modele n'a pas de prix en cache, et
+  un modele sans prix reste a cout inconnu. Un prix a 0 n'est pas enregistre : ici 0 veut dire
+  « non renseigne ».
 - Langue : les messages de la CLI passent par `i18n.t()` et suivent la langue de la conversation
   en cours (`i18n.resolve_language`), francais par defaut. Le CORE leve ses erreurs traduites au
   moment du `raise`, jamais dans un stockage : les faits enregistres restent en francais.
@@ -48,6 +56,12 @@
 `envoyer_mission:<producteur>`, `executer_commande`. Categories permanentes : mêmes noms, `*` final = joker.
 
 ## Limites connues (honnetes)
+- Le catalogue de modeles est un instantane date et partiel (92 identifiants sur deux fournisseurs) :
+  il sert de liste et de garde-fou contre une faute de frappe, pas d'inventaire du fournisseur.
+  Les prix couvrent ce qu'OpenRouter publie : ni remises, ni cache de prompt, ni paliers.
+- Le modele choisi dans le catalogue et le modele reellement appele (`AI_COMMANDER_MODEL`) peuvent
+  differer : `commander modeles` affiche l'ecart, et les prix de `.env` reprennent la main quand le
+  modele choisi n'a pas de prix en cache. Rien ne devine un prix.
 - L'execution de code demande Linux avec bubblewrap. Sans `bwrap` fonctionnel (absent, ou espace de noms
   non privilegie bloque), elle est refusee : aucun repli sans isolation. Sous bwrap le noyau reste partage,
   ce n'est pas une machine virtuelle.
