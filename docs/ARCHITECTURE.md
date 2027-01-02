@@ -48,7 +48,10 @@
   resout au lancement de la mission, pas a sa creation, et le journal enregistre lequel a servi.
   Le cout se calcule avec les prix en cache de CE modele : un modele sans prix n'emprunte pas ceux
   de `.env`, la regle du cout inconnu s'applique, et la depense est marquee `cost_unknown` dans
-  `usage_log` pour qu'aucun total ne la presente comme un appel gratuit.
+  `usage_log` pour qu'aucun total ne la presente comme un appel gratuit. Avant l'appel, le budget
+  est verifie sur une borne haute (entree estimee au nombre de mots du brief et des criteres,
+  sortie au plafond `LLMProducer.MAX_TOKENS`), calculee avec les prix du modele resolu : un modele
+  cher sur un petit budget est refuse sans appel, comme pour la discussion et la planification.
 - Catalogue de modeles : la liste vient d'un instantane MIT du depot hermes-agent
   (`integrations/model-catalog.json`), date et jamais mis a jour tout seul ; les prix viennent de
   l'API OpenRouter, lus par la passerelle web (permission `acceder_web`) sur demande explicite, et

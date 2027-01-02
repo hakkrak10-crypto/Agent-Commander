@@ -45,6 +45,10 @@ class SimulatedProducer:
 class LLMProducer:
     """Producteur reel : confie la mission a un modele de langage."""
 
+    # Plafond de sortie demande au modele. Il sert aussi de borne haute au budget verifie
+    # AVANT l'appel : les deux valeurs ne peuvent pas diverger.
+    MAX_TOKENS = 4000
+
     SYSTEM = (
         "Tu es un producteur specialise. Realise la mission demandee et reponds uniquement "
         "avec le livrable, sans commentaire autour. Respecte les criteres d'acceptation. "
@@ -67,7 +71,7 @@ class LLMProducer:
             f"MISSION :\n{request.brief}\n\n"
             f"CRITERES D'ACCEPTATION :\n{request.acceptance_criteria or '(aucun)'}"
         )
-        resp = self.llm.complete(self.SYSTEM, user, max_tokens=4000)
+        resp = self.llm.complete(self.SYSTEM, user, max_tokens=self.MAX_TOKENS)
         return MissionResult(
             content=resp.text.strip(), claimed_success=True,
             cost=cost_of(resp, self.prices() if self.prices is not None else None),

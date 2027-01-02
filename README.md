@@ -231,6 +231,10 @@ Le cout se calcule avec les prix en cache de ce modele. Un modele sans prix en c
 ceux de `.env` (ils decrivent un autre fournisseur) : son cout est inconnu, la regle du cout
 inconnu s'applique avant l'appel, et la depense est enregistree comme inconnue, jamais comme zero.
 
+Le budget se verifie avant l'appel, sur une borne haute : entree estimee au nombre de mots du brief,
+sortie au plafond demande, avec les prix du modele effectif. Un modele cher sur une tache a petit
+budget est refuse sans qu'aucun appel ne parte, comme pour la discussion et la planification.
+
 Une tache qui declare le critere `outils` exige un modele dont le support des appels d'outils est
 etabli par les prix en cache : sinon la mission est refusee au lancement, avec la raison.
 `commander modeles --outils` filtre la liste sur ce critere, et `--outils` sur une commande de

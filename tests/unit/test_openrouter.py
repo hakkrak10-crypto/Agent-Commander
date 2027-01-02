@@ -22,7 +22,7 @@ from unittest import mock
 
 from ai_commander import i18n
 from ai_commander.core.commander import Commander
-from ai_commander.core.errors import CostUnknown, ProducerError
+from ai_commander.core.errors import BudgetExceeded, CostUnknown, ProducerError
 from ai_commander.core.models import TaskStatus
 from ai_commander.integrations import model_catalog as mc
 from ai_commander.integrations.llm import (
@@ -324,6 +324,41 @@ class CoutTests(Base):
         self.engine.run_mission(mission.id)
         usage = [u for u in self.store.usage_by_producer(self.p.id) if u["producteur"] == "simule"][0]
         self.assertEqual(usage["couts_inconnus"], 0)
+
+
+class BudgetTests(Base):
+    """Le budget se verifie AVANT l'appel, sur une borne haute calculee avec les prix du modele."""
+
+    def test_une_borne_haute_refuse_avant_d_appeler(self):
+        self.cache_prices([self.prix("z-ai/glm-5.3", 0.6, 2.2)])
+        self.cmd.choose_model_for_task(self.tache("borne"), "z-ai/glm-5.3")
+        self.cmd.set_budget(self.p.id, 0.001)          # bien moins que la borne haute
+        with self.assertRaises(BudgetExceeded):
+            self.envoyer(1)
+        self.assertEqual(self.counter["n"], 0)          # aucun appel
+        self.assertTrue([e for e in self.store.list_events(self.p.id) if e["kind"] == "budget_depasse"])
+
+    def test_la_borne_utilise_les_prix_du_modele_resolu(self):
+        self.cache_prices([self.prix("z-ai/glm-5.3", 0.6, 2.2),
+                           self.prix("anthropic/claude-opus-5.6", 100.0, 500.0)])
+        self.cmd.set_budget(self.p.id, 1.0)
+        cher = self.tache("cher")
+        self.cmd.choose_model_for_task(cher, "anthropic/claude-opus-5.6")
+        with self.assertRaises(BudgetExceeded):
+            self.envoyer(cher)
+        self.assertEqual(self.counter["n"], 0)
+
+        abordable = self.tache("abordable")
+        self.cmd.choose_model_for_task(abordable, "z-ai/glm-5.3")
+        self.envoyer(abordable)
+        self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
+
+    def test_un_budget_suffisant_laisse_passer(self):
+        self.cache_prices([self.prix("z-ai/glm-5.3", 0.6, 2.2)])
+        self.cmd.choose_model_for_task(self.tache("large"), "z-ai/glm-5.3")
+        self.cmd.set_budget(self.p.id, 10.0)
+        self.envoyer(1)
+        self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
 
 
 class AffichageTests(Base):

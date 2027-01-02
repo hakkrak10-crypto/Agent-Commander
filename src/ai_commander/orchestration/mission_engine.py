@@ -5,7 +5,7 @@ from ai_commander.core.criteria import parse_criteria
 from ai_commander.core.errors import BudgetExceeded, MissionLimitError, PermissionDenied, ProducerError, StopActive
 from ai_commander.core.models import Deliverable, Mission, MissionStatus, Project, Task, TaskStatus, ValidationStatus
 from ai_commander.integrations import model_catalog
-from ai_commander.integrations.llm import is_billable
+from ai_commander.integrations.llm import estimate_call_cost, is_billable
 from ai_commander.intelligence.evaluation import correction_brief
 from ai_commander.producers.adapters import LLMProducer
 from ai_commander.producers.contracts import MissionRequest
@@ -102,7 +102,15 @@ class MissionEngine:
             raise MissionLimitError(i18n.t("err_tentatives", max=self.max_attempts, mission=mission_id))
 
         project = self.store.get_project(mission.project_id)
-        self.commander.ensure_budget(mission.project_id, producer.est_cost_per_call,
+        # Budget verifie AVANT l'appel, sur une borne haute pour un modele reel : entree estimee
+        # au nombre de mots du brief et des criteres, sortie au plafond demande. Le cout inconnu,
+        # lui, a deja ete traite juste au-dessus par `ensure_known_cost`.
+        cout_estime = producer.est_cost_per_call
+        if isinstance(adapter, LLMProducer) and is_billable(adapter.llm):
+            prices = adapter.prices() if adapter.prices is not None else self.commander.current_prices()
+            cout_estime = max(cout_estime, estimate_call_cost(
+                f"{mission.brief}\n{task.acceptance_criteria}", LLMProducer.MAX_TOKENS, prices))
+        self.commander.ensure_budget(mission.project_id, cout_estime,
                                      f"mission #{mission_id} -> {producer.name}")
 
         attempt = mission.attempt + 1
