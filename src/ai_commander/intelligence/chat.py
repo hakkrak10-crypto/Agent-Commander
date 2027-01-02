@@ -14,7 +14,7 @@ from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import ChatError
 from ai_commander.core.models import ChatMessage, ChatSession
-from ai_commander.integrations.llm import LLMClient, cost_of, is_billable
+from ai_commander.integrations.llm import LLMClient, cost_of, estimate_call_cost, is_billable
 from ai_commander.intelligence import planner
 from ai_commander.orchestration.mission_engine import MissionEngine
 
@@ -233,6 +233,17 @@ class ChatEngine:
         if is_billable(llm):
             # Prix non configures : avertissement unique, puis blocage jusqu'a approbation explicite.
             self.commander.ensure_known_cost(project_id, "discussion")
+            # Un tour de discussion coute aussi : le budget se verifie AVANT l'appel, sans
+            # creer de conversation (une conversation vide ne doit pas rester apres un refus).
+            existante = (self.store.get_chat_session(session_id) if session_id is not None
+                         else None if new_session else self.store.latest_chat_session(project_id))
+            if existante is None:
+                existante = ChatSession(id=0, project_id=project_id, language="",
+                                        created_at="", updated_at="")
+            self.commander.ensure_budget(
+                project_id,
+                estimate_call_cost(self._prompt(project_id, existante, message), MAX_TOKENS),
+                "discussion")
         session = self.open_session(project_id, session_id, new_session)
         prompt = self._prompt(project_id, session, message)
         self.store.add_chat_message(session.id, "utilisateur", message)

@@ -81,6 +81,26 @@ class Commander:
     def total_spent(self, project_id: int) -> float:
         return self.store.total_spent(project_id)
 
+    def ensure_budget(self, project_id: int, cost: float, what: str = "action facturee") -> None:
+        """Verifie le budget AVANT de depenser, pas apres.
+
+        Appele avant tout ce qui coute : planification, discussion, envoi d'une
+        mission. Le cout compare est une estimation (ou le cout declare du
+        producteur) ; un budget non defini veut dire « aucune verification », pas
+        « gratuit ».
+        """
+        project = self._project(project_id)
+        if project.budget is None:
+            return
+        spent = self.store.total_spent(project_id)
+        if spent + cost > project.budget:
+            self.store.log_event(
+                project_id, "budget_depasse",
+                f"{what} : depense {spent:.4f} + cout estime {cost:.4f} > budget {project.budget:.4f}")
+            raise BudgetExceeded(i18n.t(
+                "err_budget", depense=f"{spent:.4f}",
+                cout=f"{cost:.4f}", budget=f"{project.budget:.4f}"))
+
     # ---- arret d'urgence (spec 8.4)
     def set_stopped(self, stopped: bool) -> None:
         self.store.set_setting("emergency_stop", "1" if stopped else "0")

@@ -74,13 +74,8 @@ class MissionEngine:
             raise MissionLimitError(i18n.t("err_tentatives", max=self.max_attempts, mission=mission_id))
 
         project = self.store.get_project(mission.project_id)
-        if project.budget is not None:
-            spent = self.store.total_spent(project.id)
-            if spent + producer.est_cost_per_call > project.budget:
-                self.store.log_event(project.id, "budget_depasse", f"mission #{mission_id} : depense {spent}, budget {project.budget}")
-                raise BudgetExceeded(i18n.t(
-                    "err_budget", depense=f"{spent:.4f}",
-                    cout=f"{producer.est_cost_per_call:.4f}", budget=f"{project.budget:.4f}"))
+        self.commander.ensure_budget(mission.project_id, producer.est_cost_per_call,
+                                     f"mission #{mission_id} -> {producer.name}")
 
         task = self.store.get_task(mission.task_id)
         attempt = mission.attempt + 1

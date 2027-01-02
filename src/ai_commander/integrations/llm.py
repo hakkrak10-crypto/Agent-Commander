@@ -175,4 +175,24 @@ def is_billable(client: LLMClient) -> bool:
 
 def cost_of(response: LLMResponse) -> float:
     """Cout selon les prix configures par l'utilisateur (0 si non configures)."""
-    return (response.tokens_in * settings.price_in() + response.tokens_out * settings.price_out()) / 1_000_000
+    return estimate_cost(response.tokens_in, response.tokens_out)
+
+
+def estimate_tokens(text: str) -> int:
+    """Nombre de tokens estime par les mots : suffisant pour un controle de budget."""
+    return len((text or "").split())
+
+
+def estimate_cost(tokens_in: int, tokens_out: int) -> float:
+    """Cout selon les prix configures (AI_COMMANDER_PRICE_IN / _OUT, par million).
+
+    Un appel facture se verifie AVANT de partir : la borne haute se calcule avec
+    les tokens d'entree estimes et le plafond de tokens de sortie demande, jamais
+    avec une sortie supposee courte.
+    """
+    return (tokens_in * settings.price_in() + tokens_out * settings.price_out()) / 1_000_000
+
+
+def estimate_call_cost(user_prompt: str, max_tokens: int) -> float:
+    """Borne haute du cout d'un appel : entree estimee + plafond de sortie."""
+    return estimate_cost(estimate_tokens(user_prompt), max_tokens)

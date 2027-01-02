@@ -356,6 +356,17 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
                          cout=f"{u['cout']:.4f}", estimes=u["estimes"],
                          entree=u["tokens_in"], sortie=u["tokens_out"])
                   + (i18n.t("cout_tokens_estimes", n=u["tokens_estimes"]) if u["tokens_estimes"] else ""))
+        par_mission = store.usage_by_mission(args.project_id)
+        if par_mission:
+            print("Cout par mission :")
+            for u in par_mission:
+                if u["mission_id"] is None:
+                    libelle = "  hors mission (planification, discussion)"
+                else:
+                    libelle = (f"  mission #{u['mission_id']} "
+                               f"(tache #{u['tache_id']}, {u['producteur']})")
+                estimes = f", {u['estimes']} estime(s)" if u["estimes"] else ""
+                print(f"{libelle} : {u['cout']:.4f} ({u['appels']} appel(s){estimes})")
     elif cmd == "resources":
         print(render_report(producer_report(store, args.capability)))
     elif cmd == "thumbnail":

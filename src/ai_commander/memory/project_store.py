@@ -469,6 +469,21 @@ class ProjectStore:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def usage_by_mission(self, project_id: int) -> list[dict]:
+        """Cout par mission, plus ce qui n'appartient a aucune mission (plan, discussion)."""
+        rows = self.conn.execute(
+            "SELECT u.mission_id AS mission_id, m.task_id AS tache_id, "
+            "COALESCE(p.name, '(aucun)') AS producteur, COUNT(*) AS appels, "
+            "SUM(u.cost) AS cout, SUM(u.estimated) AS estimes, "
+            "SUM(u.tokens_in) AS tokens_in, SUM(u.tokens_out) AS tokens_out "
+            "FROM usage_log u LEFT JOIN producers p ON p.id = u.producer_id "
+            "LEFT JOIN missions m ON m.id = u.mission_id "
+            "WHERE u.project_id = ? GROUP BY u.mission_id "
+            "ORDER BY u.mission_id IS NULL, u.mission_id",
+            (project_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def producer_stats(self, producer_id: int) -> dict:
         attempts = self.conn.execute(
             "SELECT COUNT(*) AS n FROM deliverables d JOIN missions m ON m.id = d.mission_id "
