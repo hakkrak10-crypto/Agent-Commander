@@ -199,6 +199,7 @@ class Backend:
         })
 
     def start(self) -> None:
+        self.jobs.fail_interrupted()
         self.worker.start()
 
     def stop(self) -> None:
@@ -240,6 +241,7 @@ class ApiHandler(BaseHTTPRequestHandler):
     server_version = f"AICommanderAPI/{VERSION}"
     protocol_version = "HTTP/1.1"
     backend: Backend = None      # injecte par make_api_server
+    timeout = 30
 
     # ---- plomberie
     def log_message(self, fmt, *args):
@@ -267,6 +269,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             length = int(raw_length)
         except (TypeError, ValueError):
             raise ApiError(400, "En-tete Content-Length invalide.") from None
+        if length < 0:
+            self.close_connection = True
+            raise ApiError(400, "En-tete Content-Length invalide.")
         if length > MAX_BODY_BYTES:
             self.close_connection = True      # corps non lu : on ne reutilise pas la connexion
             raise ApiError(413, f"Corps trop gros : limite {MAX_BODY_BYTES // 1024} Kio.")

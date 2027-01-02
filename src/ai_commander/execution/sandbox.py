@@ -1,12 +1,9 @@
 """Execution controlee de commandes dans un dossier de travail.
 
-ATTENTION : ce n'est PAS une isolation forte. Protections de cette version :
-liste blanche de commandes, pas de shell, dossier de travail dedie, variables
-d'environnement reduites (aucun secret), limites CPU / memoire / taille de fichier,
-delai maximal. Le reseau est coupe via un namespace reseau (unshare -rn)
-quand il est disponible sur la machine ; sinon l'execution continue sans
-isolation reseau et Sandbox.network_isolated vaut False. Pour du code
-vraiment non fiable, une isolation par conteneur reste superieure.
+Isolation par bubblewrap (bwrap) : le code ne voit que /usr en lecture seule et
+son dossier de travail, sans reseau. Sans bwrap fonctionnel, l'execution est
+refusee. Limites CPU / memoire / fichier et delai maximal en plus. Ce n'est pas
+une machine virtuelle : le noyau reste partage.
 """
 import os
 import re
@@ -53,14 +50,30 @@ class Sandbox:
         self.timeout = timeout
         self.max_output = max_output
         self.memory_bytes = memory_mb * 1024 * 1024
-        self._unshare = shutil.which("unshare")
-        self.network_isolated = self._probe_network_isolation()
+        self._bwrap = shutil.which("bwrap")
+        self.isolated = self._probe_isolation()
+        self.network_isolated = self.isolated
 
-    def _probe_network_isolation(self) -> bool:
-        if not self._unshare:
+    def _wrap(self, argv: list[str]) -> list[str]:
+        cmd = [self._bwrap, "--unshare-all", "--die-with-parent", "--new-session",
+               "--ro-bind", "/usr", "/usr"]
+        for d in ("/bin", "/lib", "/lib64"):
+            if os.path.islink(d):
+                cmd += ["--symlink", os.readlink(d), d]
+            elif os.path.isdir(d):
+                cmd += ["--ro-bind", d, d]
+        cmd += ["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+                "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
+                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+                "--bind", str(self.workspace), str(self.workspace),
+                "--chdir", str(self.workspace), "--"]
+        return cmd + list(argv)
+
+    def _probe_isolation(self) -> bool:
+        if not self._bwrap:
             return False
         try:
-            proc = subprocess.run([self._unshare, "-rn", "true"],
+            proc = subprocess.run(self._wrap(["true"]), env={"PATH": "/usr/bin:/bin"},
                                   capture_output=True, timeout=5)
             return proc.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
@@ -122,10 +135,11 @@ class Sandbox:
             "LANG": "C.UTF-8",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        if not self.isolated:
+            raise SandboxError("Isolation indisponible : installe bubblewrap (bwrap). Execution refusee.")
         start = time.monotonic()
         try:
-            real_argv = ([self._unshare, "-rn"] + list(argv)
-                         if self.network_isolated else list(argv))
+            real_argv = self._wrap(argv)
             proc = subprocess.run(
                 real_argv, cwd=self.workspace, env=env, capture_output=True, timeout=self.timeout,
                 shell=False, preexec_fn=self._limits(),

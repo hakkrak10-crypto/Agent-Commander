@@ -213,7 +213,12 @@ class JobWorker(threading.Thread):
 
     def run(self) -> None:
         while not self._arret.is_set():
-            job = self.store.claim_next()
+            try:
+                job = self.store.claim_next()
+            except sqlite3.Error as exc:      # base verrouillee : on reessaie, le fil survit
+                print(f"[jobs] base indisponible : {exc}")
+                self._arret.wait(self.poll_seconds)
+                continue
             if job is None:
                 self._arret.wait(self.poll_seconds)
                 continue

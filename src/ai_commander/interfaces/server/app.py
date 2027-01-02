@@ -241,15 +241,16 @@ Commander verifie la citation mot pour mot avant de la montrer.</small></p>
 <script>
 let docId=null;
 const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 $("envoyer").onclick=async()=>{
   const f=$("fichier").files[0]; if(!f){alert("Choisis un PDF");return;}
   const fd=new FormData(); fd.append("file",f);
   $("inventaire").textContent="Lecture en cours…";
   const r=await fetch("/api/documents",{method:"POST",body:fd});
   const d=await r.json();
-  if(!r.ok){$("inventaire").innerHTML='<span class="ko">'+d.erreur+"</span>";return;}
+  if(!r.ok){$("inventaire").innerHTML='<span class="ko">'+esc(d.erreur)+"</span>";return;}
   docId=d.document_id;
-  $("inventaire").innerHTML="<p><b>"+d.nom+"</b> — "+d.pages+" pages, "+d.mots+" mots, "+
+  $("inventaire").innerHTML="<p><b>"+esc(d.nom)+"</b> — "+d.pages+" pages, "+d.mots+" mots, "+
     d.images+" images"+(d.pages_schema.length?", schemas pages "+d.pages_schema.join(", "):"")+
     (d.quarantaine.nombre?'<br><span class="ko">Quarantaine : '+d.quarantaine.nombre+
     " instruction(s) adressee(s) a une IA, page(s) "+d.quarantaine.pages.join(", ")+"</span>":"")+"</p>";
@@ -260,12 +261,12 @@ $("demander").onclick=async()=>{
   const r=await fetch("/api/questions",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({document_id:docId,question:$("question").value})});
   const d=await r.json();
-  if(!r.ok){$("reponse").innerHTML='<span class="ko">'+d.erreur+"</span>";return;}
-  let h="<p><b>Reponse :</b> "+d.reponse+"</p>";
-  if(d.citation)h+="<blockquote>« "+d.citation+" »<br><small>Page "+d.page+"</small></blockquote>";
+  if(!r.ok){$("reponse").innerHTML='<span class="ko">'+esc(d.erreur)+"</span>";return;}
+  let h="<p><b>Reponse :</b> "+esc(d.reponse)+"</p>";
+  if(d.citation)h+="<blockquote>« "+esc(d.citation)+" »<br><small>Page "+esc(d.page)+"</small></blockquote>";
   h+=d.citation_verifiee?'<p class="ok">Citation verifiee mot pour mot.</p>'
     :(d.statut==="non_precise"?'<p><small>Information absente du document.</small></p>'
-    :'<p class="ko">Citation non verifiee ('+d.statut+") — a ne pas croire telle quelle.</p>");
+    :'<p class="ko">Citation non verifiee ('+esc(d.statut)+") — a ne pas croire telle quelle.</p>");
   $("reponse").innerHTML=h;
 };
 </script></body></html>"""
@@ -293,6 +294,16 @@ class Handler(BaseHTTPRequestHandler):
     store: DocumentStore = None      # injecte par make_server
     llm = None
     producer_name = "gemini"
+    timeout = 30
+
+    def _check_origin(self):
+        """Refuse le DNS rebinding (Host) et les requetes d'un autre site (Origin)."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") not in hosts or (
+                origin and origin not in {f"http://{h}" for h in hosts}):
+            raise ServerError(403, "Origine refusee.")
 
     def log_message(self, fmt, *args):   # journal court, jamais de contenu
         print(f"[serveur] {self.command} {urlparse(self.path).path}")
@@ -311,13 +322,19 @@ class Handler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     def _read_body(self) -> bytes:
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ServerError(400, "En-tete Content-Length invalide.") from None
+        if length < 0:
+            raise ServerError(400, "En-tete Content-Length invalide.")
         if length > MAX_UPLOAD_BYTES + 65536:
             raise ServerError(413, f"Envoi trop gros : limite {MAX_UPLOAD_BYTES // (1024*1024)} Mio.")
         return self.rfile.read(length) if length else b""
 
     def do_GET(self):
         try:
+            self._check_origin()
             path = urlparse(self.path).path
             if path == "/":
                 self._send(200, PAGE_HTML.encode(), "text/html; charset=utf-8")
@@ -338,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             path = urlparse(self.path).path
+            self._check_origin()
             body = self._read_body()
             if path == "/api/documents":
                 ctype = self.headers.get("Content-Type", "")

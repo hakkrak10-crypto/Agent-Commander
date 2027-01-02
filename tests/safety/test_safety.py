@@ -123,6 +123,20 @@ class InjectionTests(unittest.TestCase):
         store.close()
 
 
+class SandboxEscapeTest(unittest.TestCase):
+    def test_script_cannot_reach_files_outside_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = Path(tmp) / "secret.txt"
+            secret.write_text("SECRET-FACTICE", encoding="utf-8")
+            sb = Sandbox(Path(tmp) / "ws")
+            if not sb.isolated:
+                self.skipTest("bwrap indisponible sur cette machine")
+            sb.write_file("a.py", f"print(open({str(secret)!r}).read())")
+            result = sb.run(["python3", "a.py"])
+            self.assertFalse(result.ok)
+            self.assertNotIn("SECRET-FACTICE", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -138,7 +152,7 @@ class NetworkIsolationTests(unittest.TestCase):
 
     def test_network_is_cut_when_isolation_available(self):
         if not self.sb.network_isolated:
-            self.skipTest("unshare -rn indisponible sur cette machine")
+            self.skipTest("bwrap indisponible sur cette machine")
         self.sb.write_file("net.py",
             "import socket\n"
             "s = socket.socket()\n"
