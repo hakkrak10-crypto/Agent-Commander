@@ -30,6 +30,7 @@ Le depot, a la racine :
     |-- pyproject.toml                       paquet, dependance pypdf, commande « commander »
     |-- uv.lock                              versions figees pour uv
     |-- .env.example                         modele de configuration (cles, modele, prix, chemins)
+    |-- .githooks/                           hook commit-msg : avertit si le co-auteur manque
     |-- .gitignore                           ce qui ne doit pas etre pousse (.env, base, dossier d'execution)
     |-- LICENSE                              licence du depot
     |-- NOTES-v0.4.txt ... NOTES-v0.14.txt   notes de version : ce qui a ete appris a chaque etape
@@ -39,7 +40,7 @@ Le depot, a la racine :
     |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
     |   `-- API-HTTP.md                      API HTTP v0.14 : jeton, proxy public, page mobile
     |-- android/                             application Android v0.14 : file de validation, APK par GitHub Actions
-    |-- scripts/                             reserve (vide, un .gitkeep)
+    |-- scripts/                             setup-git.sh : configuration locale de la signature Git
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
     |-- src/ai_commander/                    le code (detail ci-dessous)
     `-- tests/                               les tests (detail ci-dessous)
@@ -678,3 +679,7 @@ code est dans `android/README.md`.
 - Le serveur local n'a ni authentification, ni HTTPS, ni file d'attente, ni multi-utilisateur ; il n'ecoute que sur 127.0.0.1 et perd les inventaires au redemarrage.
 - Il ne genere pas de video IA. La generation video de Muse est bloquee pour ce compte et cette region (verifie le 2026-12-12, reteste les 2026-12-19 et 2026-12-23) : il sait briefer, tenter une fois, refuser de mentir et proposer une alternative, pas livrer un clip tout seul.
 - Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web : le mode chat vit dans le terminal. L'API HTTP et l'app Android existent depuis la v0.13 (`docs/API-HTTP.md`, `android/`) et restent des surfaces de lecture et de validation. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).
+
+## Signer les commits
+
+Les commits sont signes avec l'auteur `hakkrak10-crypto <hakkrak10@gmail.com>`. Ajoutez un trailer `Co-authored-by` pour chaque agent qui a contribue, par exemple `Co-authored-by: Instinct Agent <agent@instinct.com>`. Le hook avertit si le trailer manque, sans bloquer ni l'ajouter : attribuez seulement les contributions reelles. Activez la configuration locale du depot avec `./scripts/setup-git.sh`.

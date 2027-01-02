@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+message_file=${1:?Usage: commit-msg <fichier-message>}
+if ! grep -Eq '^Co-authored-by: .+ <[^>]+>$' "$message_file"; then
+    printf '%s\n' 'Attention : aucun trailer Co-authored-by valide. Le commit continue ; ajoutez le co-auteur qui a reellement contribue.' >&2
+fi
+exit 0
