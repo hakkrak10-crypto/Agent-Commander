@@ -639,7 +639,8 @@ deux-la.
 - **Tester la connexion** appelle `/api/v1/health` et affiche la version du
   serveur et l'etat de l'arret d'urgence. C'est le moyen le plus rapide de voir
   si l'adresse, le proxy et le jeton sont bons.
-- **Enregistrer** : l'app garde le jeton dans ses preferences privees.
+- **Enregistrer** : l'app garde le jeton chiffre (AES/GCM) dans ses preferences
+  privees ; la cle vit dans le magasin de cles Android, pas dans les preferences.
 
 La file s'affiche ensuite toute seule. Une verification en arriere-plan passe
 toutes les 15 minutes (WorkManager, sans Firebase) et previent quand le nombre
@@ -654,9 +655,10 @@ telephone dort.
   s'installerait pas a cote sans desinstallation.
 - **HTTPS en pratique, pas en option.** L'API ecoute en clair sur 127.0.0.1 et
   le TLS est termine par le proxy devant (voir `docs/API-HTTP.md`). En `https`,
-  le jeton et les livrables sont chiffres en transit. L'app accepte `http://`
-  pour un test sur un reseau local et previent alors, avant d'enregistrer, que
-  tout circule en clair : ce n'est pas un mode d'usage normal.
+  le jeton et les livrables sont chiffres en transit. Le `http://` n'est accepte
+  que pour une adresse locale ou privee (127.0.0.1, localhost, 10.x, 172.16 a
+  172.31, 192.168.x) : partout ailleurs l'app refuse d'enregistrer l'adresse et
+  aucune requete ne part.
 
 Le detail de l'ecran de validation, des notifications et de la structure du
 code est dans `android/README.md`.

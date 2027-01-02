@@ -3,7 +3,6 @@ package com.aicommander.mobile.ui
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.aicommander.mobile.data.Settings
@@ -40,7 +39,7 @@ class SettingsActivity : AppCompatActivity() {
         return super.onOptionsItemSelected(item)
     }
 
-    private fun adresse(): String = Settings.normalize(binding.adresse.text.toString())
+    private fun adresse(): String = Settings.normaliser(binding.adresse.text.toString())
 
     private fun jeton(): String = binding.jeton.text.toString().trim()
 
@@ -76,17 +75,8 @@ class SettingsActivity : AppCompatActivity() {
             afficher("Le jeton est vide.", erreur = true)
             return
         }
-        if (Settings.enClair(url)) {
-            AlertDialog.Builder(this)
-                .setTitle("Connexion non chiffrée")
-                .setMessage(
-                    "Cette adresse est en http : le jeton et les livrables circulent en clair " +
-                        "sur le réseau. À n'utiliser que sur un réseau de confiance, jamais " +
-                        "depuis l'extérieur. Continue ?"
-                )
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Enregistrer quand même") { _, _ -> sauver(url, cle) }
-                .show()
+        Settings.refus(url)?.let {
+            afficher(it, erreur = true)
             return
         }
         sauver(url, cle)

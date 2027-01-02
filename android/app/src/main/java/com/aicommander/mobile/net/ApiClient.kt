@@ -1,5 +1,6 @@
 package com.aicommander.mobile.net
 
+import com.aicommander.mobile.data.AdresseServeur
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,6 +33,9 @@ class ApiClient(private val baseUrl: String, private val token: String) {
         chemin: String,
         corps: JSONObject?
     ): ApiResult<JSONObject> = withContext(Dispatchers.IO) {
+        // Regle de transport, verifiee ici aussi : le http en clair ne passe que
+        // pour une adresse locale ou privee, quel que soit l'appelant.
+        AdresseServeur.refus(baseUrl)?.let { return@withContext ApiResult.Err(it) }
         var connexion: HttpURLConnection? = null
         try {
             val adresse = URL(baseUrl.trimEnd('/') + "/api/v1" + chemin)

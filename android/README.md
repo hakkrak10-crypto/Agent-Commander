@@ -66,13 +66,23 @@ ce serait une deuxieme etape.
 
 ## Securite
 
-- Le jeton est stocke dans les preferences privees de l'app (`MODE_PRIVATE`),
-  jamais dans le journal, jamais dans une notification, jamais dans une URL.
-- L'app accepte `http://` pour tester sur un reseau local, et previent alors que
-  le jeton circule en clair. En usage normal, le serveur est derriere un proxy
-  TLS (Caddy) et l'adresse est en `https://`.
-- `android:usesCleartextTraffic="true"` est necessaire pour ce test local. Le
-  retirer oblige le HTTPS partout.
+- Le jeton est stocke **chiffre** dans les preferences privees de l'app :
+  AES/GCM, IV aleatoire a chaque ecriture, et la cle vit dans le magasin de cles
+  Android (`data/CleJeton.kt`), pas dans les preferences. Un telephone derobe,
+  ou une sauvegarde des preferences, ne donne donc pas le jeton. Un jeton ecrit
+  par une version anterieure est rechiffre a la premiere lecture, puis l'ancienne
+  valeur en clair est effacee. Il n'est jamais dans le journal, jamais dans une
+  notification, jamais dans une URL.
+- Le `http://` en clair n'est accepte que pour une adresse locale ou privee
+  (127.0.0.1, localhost, `::1`, 10.x, 172.16 a 172.31, 192.168.x). Pour tout le
+  reste, `https://` est la seule option : l'ecran de reglages refuse d'enregistrer
+  l'adresse, et `ApiClient` refuse la requete meme si l'adresse a ete forcee
+  autrement. En usage normal, le serveur est derriere un proxy TLS (Caddy) et
+  l'adresse est en `https://`.
+- `android:usesCleartextTraffic="true"` reste necessaire pour joindre un serveur
+  local en http ; la restriction reelle est dans le code, parce que la
+  configuration reseau d'Android ne sait pas exprimer une plage d'adresses
+  privees.
 - Les livrables viennent d'un modele : ils sont affiches en texte, jamais
   interpretes.
 
@@ -81,7 +91,7 @@ ce serait une deuxieme etape.
 ```bash
 cd android
 ./gradlew assembleDebug        # APK : app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # tests JVM (lecture du JSON de la file)
+./gradlew testDebugUnitTest    # tests JVM (file, adresse du serveur, chiffrement du jeton)
 ```
 
 Le SDK Android n'est pas necessaire sur la machine de developpement pour
@@ -92,7 +102,10 @@ publie l'artefact. Il faut un runner avec JDK 17 (AGP 8.5.2, Gradle 8.7).
 
 ```
 app/src/main/java/com/aicommander/mobile/
-  data/Settings.kt        adresse + jeton, rien d'autre
+  data/Settings.kt        adresse + jeton chiffre, rien d'autre
+  data/AdresseServeur.kt  normalisation, https partout sauf adresse locale ou privee
+  data/JetonChiffre.kt    enveloppe AES/GCM du jeton (v1:iv||chiffre||etiquette)
+  data/CleJeton.kt        cle AES dans le magasin de cles Android
   net/ApiClient.kt        HttpURLConnection, /api/v1, Bearer
   model/Models.kt         objets de l'API -> objets Kotlin (file, livrable, evaluation, manques)
   ui/MainActivity.kt      la file
