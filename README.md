@@ -514,10 +514,73 @@ apres l'arret d'urgence.
 
 ![File vide](docs/captures/android-file-vide.jpg)
 
-Installation, creation du jeton, notifications (verification toutes les
-15 minutes, sans Firebase) et construction de l'APK : `android/README.md`.
-L'APK de debug est produit par le workflow GitHub Actions
-`.github/workflows/android-debug.yml`.
+### Installer l'app Android
+
+De quoi tu as besoin : un telephone Android 8.0 ou plus (API 26), l'adresse
+publique du serveur AI Commander (celle du proxy qui termine le TLS) et un
+jeton.
+
+**1. Recuperer l'APK.** Deux chemins, au choix.
+
+- Par GitHub Actions, sans rien installer sur ta machine : onglet « Actions »
+  du depot, workflow « APK Android (debug) », dernier run vert sur `main`,
+  artefact `ai-commander-debug-apk` en bas de page. Le telecharger et le
+  dezipper : on obtient `app-debug.apk`.
+- En local, avec un JDK 17 :
+
+  ```bash
+  cd android
+  ./gradlew assembleDebug
+  # APK : android/app/build/outputs/apk/debug/app-debug.apk
+  ```
+
+**2. L'installer sur le telephone.** Transferer `app-debug.apk` (cable, Drive,
+message a soi-meme), puis l'ouvrir depuis le telephone. Android demande
+d'autoriser l'installation depuis cette source : c'est un reglage par
+application source, pas un reglage global. Accepter, installer, ouvrir.
+
+**3. Creer le jeton sur le serveur.** Sur la machine qui heberge AI Commander :
+
+```bash
+cd Agent-Commander
+PYTHONPATH=src python3 -m ai_commander.interfaces.server.api token-create --name telephone
+```
+
+Le jeton s'affiche **une seule fois** : la base ne garde qu'une empreinte
+SHA-256 et un prefixe court, il ne peut pas etre retrouve ensuite. Copie-le
+tout de suite. Perdu, ou telephone perdu : `api token-revoke --id N`, puis on
+en cree un autre. Le scope `run` couvre `read` ; l'app n'a besoin que de ces
+deux-la.
+
+**4. Renseigner l'app.** Au premier lancement, l'ecran « Reglages » s'ouvre :
+
+- **Adresse du serveur** : celle du proxy, par exemple
+  `https://commander.example.com`. Sans schema, `https://` est ajoute.
+- **Jeton** : celui de l'etape 3.
+- **Tester la connexion** appelle `/api/v1/health` et affiche la version du
+  serveur et l'etat de l'arret d'urgence. C'est le moyen le plus rapide de voir
+  si l'adresse, le proxy et le jeton sont bons.
+- **Enregistrer** : l'app garde le jeton dans ses preferences privees.
+
+La file s'affiche ensuite toute seule. Une verification en arriere-plan passe
+toutes les 15 minutes (WorkManager, sans Firebase) et previent quand le nombre
+de taches a valider change ; Android peut espacer cette verification quand le
+telephone dort.
+
+**5. Deux choses a savoir avant de s'en servir.**
+
+- L'APK est un APK de **debug** : il n'est pas signe pour le Play Store et
+  Android affiche l'avertissement habituel. C'est normal pour un usage
+  personnel ; un APK de release demanderait une cle de signature et ne
+  s'installerait pas a cote sans desinstallation.
+- **HTTPS en pratique, pas en option.** L'API ecoute en clair sur 127.0.0.1 et
+  le TLS est termine par le proxy devant (voir `docs/API-HTTP.md`). En `https`,
+  le jeton et les livrables sont chiffres en transit. L'app accepte `http://`
+  pour un test sur un reseau local et previent alors, avant d'enregistrer, que
+  tout circule en clair : ce n'est pas un mode d'usage normal.
+
+Le detail de l'ecran de validation, des notifications et de la structure du
+code est dans `android/README.md`.
 
 ## Ce que le projet ne fait pas
 
