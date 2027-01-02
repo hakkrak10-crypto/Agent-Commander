@@ -35,7 +35,9 @@
   blocage jusqu'a approbation explicite de l'autorisation `cout_inconnu`. Aucune action facturee
   (plan, chat, producteur `llm`) ne demarre sur un cout inconnu. Un modele factice (`offline`)
   ne coute rien : son cout est connu, il vaut 0. Une approbation expire apres
-  `COST_APPROVAL_HOURS` (24 h) et se renouvelle en reapprouvant ; un refus ne se perime pas.
+  `AI_COMMANDER_COST_APPROVAL_HOURS` heures (24 par defaut, `settings.cost_approval_hours`)
+  et se renouvelle en reapprouvant ; un refus ne se perime pas. Une valeur de duree absente,
+  nulle ou illisible garde 24 h.
 - Langue : les messages de la CLI passent par `i18n.t()` et suivent la langue de la conversation
   en cours (`i18n.resolve_language`), francais par defaut. Le CORE leve ses erreurs traduites au
   moment du `raise`, jamais dans un stockage : les faits enregistres restent en francais.

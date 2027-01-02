@@ -44,6 +44,25 @@ def price_in() -> float:
 def price_out() -> float:
     return _float_env("AI_COMMANDER_PRICE_OUT")
 
+DEFAULT_COST_APPROVAL_HOURS = 24.0
+
+
+def cost_approval_hours() -> float:
+    """Validite d'une approbation « cout inconnu », en heures (defaut 24).
+
+    Une valeur absente, nulle, negative ou illisible retombe sur le defaut : une variable
+    mal remplie ne peut pas desactiver la regle par accident.
+    """
+    raw = os.environ.get("AI_COMMANDER_COST_APPROVAL_HOURS", "").strip()
+    if not raw:
+        return DEFAULT_COST_APPROVAL_HOURS
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_COST_APPROVAL_HOURS
+    return value if value > 0 else DEFAULT_COST_APPROVAL_HOURS
+
+
 def prices_configured() -> bool:
     """Vrai seulement si les deux prix sont renseignes.
 

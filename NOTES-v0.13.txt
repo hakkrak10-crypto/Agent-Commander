@@ -38,6 +38,9 @@ Suite du meme jour — deux decisions de plus, appliquees dans le meme lot.
 1. L'approbation « cout inconnu » expire : 24 heures, renouvelable en
    reapprouvant. Un refus, lui, ne se perime pas : c'est un non, pas un
    sursis. Le message dit lequel des deux cas s'applique.
+   La duree se regle par AI_COMMANDER_COST_APPROVAL_HOURS (heures, 24 par
+   defaut) ; une valeur nulle ou illisible garde 24 h, pour qu'une variable
+   mal remplie ne desactive pas la regle.
 2. La langue de l'interface suit la conversation en cours, francais par
    defaut. Catalogue fr/en/ar dans src/ai_commander/i18n.py. Les erreurs du
    CORE sont levees deja traduites (i18n.t au moment du raise), jamais
@@ -46,8 +49,8 @@ Suite du meme jour — deux decisions de plus, appliquees dans le meme lot.
    francais ; commander context garde son lexique francais ; les
    observations du rapport d'evaluation restent en francais.
 
-Tests : 190 -> 230/230 verts (18 chat, 11 couts dont 2 sur l'expiration,
-11 langue). Les 2 echecs connus (test_external_tools, fixture PDF ORBIS
+Tests : 190 -> 232/232 verts (18 chat, 13 couts dont 4 sur l'expiration et le
+reglage, 11 langue). Les 2 echecs connus (test_external_tools, fixture PDF ORBIS
 absente) restent, inchanges. Le rendu francais de la CLI est compare
 avant/apres sur 55 commandes : identique a l'octet.
 Limite : le chat ne repond pas hors ligne, il faut une cle (ou un

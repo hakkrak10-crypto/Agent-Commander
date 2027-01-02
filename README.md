@@ -10,7 +10,7 @@ Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque stan
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 230 tests
+    uv run python -m unittest discover -s tests -t . -v      # 232 tests
     uv run commander demo                                    # chaine complete sans cle API
 
 ## Arborescence du projet
@@ -155,7 +155,8 @@ creer une autorisation permanente. Ces verbes sont refuses avant d'atteindre le 
 commande a taper t'est donnee a la place.
 
 Chaque tour appelle le modele : si les prix ne sont pas renseignes dans `.env`, la regle
-`cout_inconnu` s'applique (un avertissement, puis blocage jusqu'a ton approbation, qui vaut 24 h).
+`cout_inconnu` s'applique (un avertissement, puis blocage jusqu'a ton approbation, qui vaut 24 h
+par defaut, reglable avec `AI_COMMANDER_COST_APPROVAL_HOURS`).
 
 ## Langue de l'interface
 
@@ -311,7 +312,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 |---|---|---|
 | Refus par defaut | toute action protegee | sans decision explicite (ou autorisation permanente active en mode autorise), l'action est refusee et journalisee |
 | Budget | avant chaque envoi | depense + cout estime au-dessus du budget : refus, journal, rien ne part |
-| Prix non configures | toute action facturee (plan, chat, producteur `llm`) | un avertissement unique, puis blocage jusqu'a approbation explicite valable 24 h : rien ne demarre sur un cout inconnu |
+| Prix non configures | toute action facturee (plan, chat, producteur `llm`) | un avertissement unique, puis blocage jusqu'a approbation explicite valable 24 h (`AI_COMMANDER_COST_APPROVAL_HOURS`) : rien ne demarre sur un cout inconnu |
 | Limite de tentatives | missions et corrections | 3 essais, puis mission « bloquee » et lecon enregistree |
 | Arret d'urgence | missions, commandes, attente d'un producteur | `stop` bloque tout depart et interrompt l'attente ; `resume` leve l'arret |
 | Memoire sans secrets | toute ecriture en memoire | motifs de cles, jetons et mots de passe refuses ; 2000 caracteres au plus ; lecon apprise seulement apres correction ou blocage |
@@ -357,7 +358,7 @@ Ordre de decision pour une action protegee :
 |---|---|---|
 | `envoyer_mission:<producteur>` | envoyer une mission a ce producteur | `<producteur>` est le nom declare (`muse`, `kiro`...) ; `envoyer_mission:*` couvre tous les producteurs |
 | `executer_commande` | lancer une commande dans le bac a sable | utilisee par le critere `executer_ok` |
-| `cout_inconnu` | une action facturee quand les prix ne sont pas renseignes | demandee une seule fois ; sans approbation explicite, rien ne demarre. Une approbation expire au bout de 24 h, un refus non |
+| `cout_inconnu` | une action facturee quand les prix ne sont pas renseignes | demandee une seule fois ; sans approbation explicite, rien ne demarre. Une approbation expire au bout de 24 h (reglable), un refus non |
 
 ### Etats d'une tache
 
@@ -505,7 +506,7 @@ Contexte, bilan, demonstration :
 - Une evaluation ne prouve pas la qualite. Elle verifie des criteres explicites ; tout le reste est signale comme jugement humain, et aucun statut ne dit « certifie ».
 - Le rappel de memoire n'utilise pas d'embeddings (aucune dependance) : mots communs, projet, recence, fiabilite. Il peut manquer un element pertinent. L'archivage ne produit pas de resume automatique.
 - Le contexte emotionnel est un lexique francais : il se trompe, ne comprend pas les formulations negatives, et ne change que le ton et le detail.
-- Les prix ne sont pas devines : tant que `AI_COMMANDER_PRICE_IN` et `AI_COMMANDER_PRICE_OUT` ne sont pas renseignes dans `.env`, le cout d'une action facturee est inconnu. Un avertissement unique est ecrit, puis l'action est bloquee jusqu'a une approbation explicite (`cout_inconnu`) qui expire au bout de 24 heures et se renouvelle en reapprouvant. Les tokens peuvent etre des estimations (nombre de mots), signalees comme telles. Le cout Kiro n'est pas expose par son CLI.
+- Les prix ne sont pas devines : tant que `AI_COMMANDER_PRICE_IN` et `AI_COMMANDER_PRICE_OUT` ne sont pas renseignes dans `.env`, le cout d'une action facturee est inconnu. Un avertissement unique est ecrit, puis l'action est bloquee jusqu'a une approbation explicite (`cout_inconnu`) qui expire au bout de 24 heures et se renouvelle en reapprouvant. Cette duree se regle avec `AI_COMMANDER_COST_APPROVAL_HOURS` (heures, 24 par defaut) ; une valeur absente, nulle, negative ou illisible garde 24 heures, pour qu'une variable mal remplie ne desactive pas la regle. Les tokens peuvent etre des estimations (nombre de mots), signalees comme telles. Le cout Kiro n'est pas expose par son CLI.
 - Sans ta validation, rien n'est valide : une tache peut rester indefiniment « a verifier ».
 - Le serveur local n'a ni authentification, ni HTTPS, ni file d'attente, ni multi-utilisateur ; il n'ecoute que sur 127.0.0.1 et perd les inventaires au redemarrage.
 - Il ne genere pas de video IA. La generation video de Muse est bloquee pour ce compte et cette region (verifie le 2026-12-12, reteste les 2026-12-19 et 2026-12-23) : il sait briefer, tenter une fois, refuser de mentir et proposer une alternative, pas livrer un clip tout seul.

@@ -15,11 +15,11 @@ from ai_commander.memory.project_store import ProjectStore
 
 MODES = ("assiste", "autorise")
 COST_ACTION = "cout_inconnu"
-COST_APPROVAL_HOURS = 24  # une approbation « cout inconnu » expire ; il faut la redonner
+COST_APPROVAL_HOURS = settings.DEFAULT_COST_APPROVAL_HOURS  # defaut ; reglable par .env
 
 
-def _approved_recently(decided_at: str | None) -> bool:
-    """Vrai si la decision date de moins de COST_APPROVAL_HOURS (une approbation perimee ne couvre rien)."""
+def _approved_recently(decided_at: str | None, hours: float) -> bool:
+    """Vrai si la decision date de moins de `hours` (une approbation perimee ne couvre rien)."""
     if not decided_at:
         return False
     try:
@@ -28,7 +28,12 @@ def _approved_recently(decided_at: str | None) -> bool:
         return False
     if decided.tzinfo is None:
         decided = decided.replace(tzinfo=timezone.utc)
-    return datetime.now(timezone.utc) - decided < timedelta(hours=COST_APPROVAL_HOURS)
+    return datetime.now(timezone.utc) - decided < timedelta(hours=hours)
+
+
+def _hours_label(hours: float) -> str:
+    """« 24 » plutot que « 24.0 » dans les messages, « 0.5 » reste « 0.5 »."""
+    return str(int(hours)) if float(hours).is_integer() else f"{hours:g}"
 
 
 class Commander:
@@ -245,15 +250,17 @@ class Commander:
     def cost_decision(self, project_id: int) -> tuple[bool | None, int | None, bool]:
         """Derniere decision sur « cout inconnu » : (decision, id, expiree).
 
-        Une approbation expire apres COST_APPROVAL_HOURS (24 h) : il faut la redonner.
+        Une approbation expire apres AI_COMMANDER_COST_APPROVAL_HOURS heures (24 par defaut) :
+        il faut la redonner.
         Un refus, lui, ne se perime pas : il reste un non jusqu'a ce que l'utilisateur change d'avis.
         """
+        hours = settings.cost_approval_hours()
         for auth in reversed(self.store.list_authorizations(project_id)):
             if auth.action != COST_ACTION or auth.decision == AuthDecision.EN_ATTENTE:
                 continue
             if auth.decision == AuthDecision.REFUSEE:
                 return False, auth.id, False
-            if _approved_recently(auth.decided_at):
+            if _approved_recently(auth.decided_at, hours):
                 return True, auth.id, False
             return None, auth.id, True
         return None, None, False
@@ -264,7 +271,8 @@ class Commander:
         Decision de l'utilisateur (2 janvier 2027) : aucune action facturee ne demarre sur un cout
         inconnu, l'avertissement ne se repete pas a chaque tache, et l'approbation est explicite.
         L'approbation se donne comme toute autorisation (« commander auth-decide <id> approve »)
-        et expire au bout de COST_APPROVAL_HOURS : reapprouver la renouvelle.
+        et expire au bout de AI_COMMANDER_COST_APPROVAL_HOURS heures (24 par defaut) :
+        reapprouver la renouvelle.
         """
         if self.prices_known():
             return
@@ -284,11 +292,11 @@ class Commander:
             self.store.log_event(project_id, "cout_inconnu_expire",
                                  f"approbation #{auth_id} expiree, autorisation #{auth.id} demandee")
             raise CostUnknown(i18n.t("err_cout_inconnu_expire", id=auth.id,
-                                     heures=COST_APPROVAL_HOURS))
+                                     heures=_hours_label(settings.cost_approval_hours())))
         self.store.log_event(project_id, "cout_inconnu_avertissement",
                              f"{what} : prix non configures, autorisation #{auth.id} demandee")
         raise CostUnknown(i18n.t("err_cout_inconnu_avertissement", quoi=what, id=auth.id,
-                                 heures=COST_APPROVAL_HOURS))
+                                 heures=_hours_label(settings.cost_approval_hours())))
 
     # ---- vue d'ensemble
     def summary(self, project_id: int) -> dict:

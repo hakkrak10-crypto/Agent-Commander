@@ -37,6 +37,17 @@ class PriceSettingsTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"AI_COMMANDER_PRICE_IN": "0", "AI_COMMANDER_PRICE_OUT": "0"}):
             self.assertFalse(settings.prices_configured())
 
+    def test_duree_par_defaut_et_valeurs_invalides(self):
+        with mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": ""}):
+            self.assertEqual(settings.cost_approval_hours(), 24.0)
+        for bad in ("0", "-3", "abc", "  "):
+            with mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": bad}):
+                self.assertEqual(settings.cost_approval_hours(), 24.0, bad)
+        with mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": "6"}):
+            self.assertEqual(settings.cost_approval_hours(), 6.0)
+        with mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": "0.5"}):
+            self.assertEqual(settings.cost_approval_hours(), 0.5)
+
     def test_cost_unknown_est_une_permission_refusee(self):
         # L'autopilot s'arrete proprement sur cette erreur au lieu de forcer.
         self.assertTrue(issubclass(CostUnknown, PermissionDenied))
@@ -106,6 +117,9 @@ class CostGateTests(unittest.TestCase):
     def test_l_approbation_expire_apres_24_heures(self):
         self.assertEqual(COST_APPROVAL_HOURS, 24)
         chat = self.chat(tour("bonjour"), tour("bonjour"), tour("bonjour"))
+        env = mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": "24"})
+        env.start()
+        self.addCleanup(env.stop)
         with mock.patch.object(settings, "prices_configured", return_value=False):
             with self.assertRaises(CostUnknown):
                 chat.send(self.p.id, "bonjour")
@@ -125,6 +139,27 @@ class CostGateTests(unittest.TestCase):
             # on reapprouve la nouvelle demande : ca repart
             self.cmd.decide_authorization(self.pending()[0].id, True)
             self.assertEqual(chat.send(self.p.id, "bonjour").text, "bonjour")
+
+    def test_la_duree_est_reglable_par_variable(self):
+        chat = self.chat(tour("bonjour"), tour("bonjour"))
+        env = mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": "48"})
+        env.start()
+        self.addCleanup(env.stop)
+        with mock.patch.object(settings, "prices_configured", return_value=False):
+            with self.assertRaises(CostUnknown):
+                chat.send(self.p.id, "bonjour")
+            self.cmd.decide_authorization(self.pending()[0].id, True)
+            self.backdate(self.approvals()[0].id, 25)      # 25 h : tient encore avec 48 h
+            self.assertEqual(chat.send(self.p.id, "bonjour").text, "bonjour")
+
+        env2 = mock.patch.dict(os.environ, {"AI_COMMANDER_COST_APPROVAL_HOURS": "2"})
+        env2.start()
+        self.addCleanup(env2.stop)
+        with mock.patch.object(settings, "prices_configured", return_value=False):
+            self.backdate(self.approvals()[0].id, 3)       # 3 h : perimee avec 2 h
+            with self.assertRaises(CostUnknown) as expired:
+                chat.send(self.p.id, "bonjour")
+        self.assertIn("(2 heures)", str(expired.exception))
 
     def test_un_refus_ne_se_perime_pas(self):
         chat = self.chat(tour("bonjour"))
