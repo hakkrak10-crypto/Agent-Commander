@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 
 from ai_commander.core.commander import Commander

@@ -10,7 +10,7 @@ class ResourceTests(unittest.TestCase):
         store = ProjectStore(":memory:")
         pid = store.create_project("P")
         a = store.add_producer("a", "simulated", ["code"], 1.0)
-        b = store.add_producer("b", "simulated", ["redaction"], 0.2)
+        store.add_producer("b", "simulated", ["redaction"], 0.2)
         task = store.add_task(pid, "T", "", [])
         for status, cost in [(ValidationStatus.CONTROLES_REUSSIS, 2.0), (ValidationStatus.ECHEC, 2.0),
                              (ValidationStatus.VALIDE_UTILISATEUR, 2.0)]:

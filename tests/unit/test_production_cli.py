@@ -5,7 +5,6 @@ la mission est deposee dans son dossier, le livrable est attendu puis verifie,
 et une absence de livrable n'est jamais presentee comme un succes.
 """
 import io
-import json
 import os
 import tempfile
 import threading

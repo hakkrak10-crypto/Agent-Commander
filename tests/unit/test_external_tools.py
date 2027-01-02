@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from ai_commander.knowledge.external_tools import (
-    ExternalTool, ToolRegistry, cross_check, decide_external,
+    ExternalTool, cross_check, decide_external,
     default_registry, run_pdftotext,
 )
 from ai_commander.knowledge.pdf_reader import PdfDocument, PdfPage

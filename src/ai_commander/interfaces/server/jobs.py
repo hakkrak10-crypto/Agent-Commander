@@ -16,7 +16,6 @@ l'argent. C'est honnete et ca se voit dans l'historique.
 import json
 import sqlite3
 import threading
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable

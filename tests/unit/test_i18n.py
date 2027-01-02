@@ -11,7 +11,6 @@ from unittest import mock
 
 from ai_commander import i18n
 from ai_commander.core.commander import Commander
-from ai_commander.core.models import TaskStatus
 from ai_commander.memory.project_store import ProjectStore
 
 SRC = Path(__file__).resolve().parents[2] / "src"

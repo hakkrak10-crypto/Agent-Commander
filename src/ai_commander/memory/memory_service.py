@@ -9,7 +9,6 @@ laisse l'utilisateur consulter, corriger et supprimer.
 Limites assumees : le rappel combine mots communs, projet, recence et fiabilite (pas
 d'embeddings : aucune dependance) ; l'archivage ne produit pas de resume automatique.
 """
-import math
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone

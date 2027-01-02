@@ -17,3 +17,37 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ai_commander.interfaces.server" = ["static/*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Jeu volontairement etroit : ruff doit attraper des defauts (nom inconnu, import
+# mort, piege bugbear, erreur de syntaxe), pas reformater un depot qui a son style.
+# Les familles plus larges (I, UP, SIM, RUF, S, PLW, BLE) ne sont pas activees :
+# bandit couvre le securitaire, et le reste est du gout.
+select = ["E4", "E7", "E9", "F", "B", "W"]
+ignore = [
+    # `l` pour une ligne dans les lecteurs PDF et les fiches : nom local, contexte
+    # clair, un renommage en masse n'apporterait rien et toucherait 31 endroits.
+    "E741",
+]
+
+[tool.bandit]
+# Le code livre seulement : les tests ne partent pas en production.
+exclude_dirs = ["tests"]
+# Avertissements examines un par un et assumes, avec leur raison. Rien n'est
+# masque en bloc : toute autre regle qui se declenche fait echouer la CI.
+skips = [
+    "B105",  # TOKEN_PREFIX = "ac_" : prefixe de jeton, pas un secret
+    "B108",  # "/tmp" dans l'argv de bwrap : point de montage du tmpfs, pas un temporaire
+    "B110",  # except: pass du repli OCR : moteur optionnel, son absence est deja rapportee
+    "B112",  # except: continue de l'inventaire d'images : une image illisible n'arrete rien
+    "B310",  # urlopen vers les URL fixes des fournisseurs, jamais une URL utilisateur
+    "B404",  # import subprocess : necessaire, toujours avec argv en liste
+    "B603",  # subprocess sans shell : argv en liste, commande en liste blanche ou bwrap
+    "B607",  # chemin partiel (python3, ffprobe) : resolu par le PATH, pas par l'utilisateur
+    "B608",  # SQL assemble depuis une liste blanche de colonnes, valeurs parametrees
+]

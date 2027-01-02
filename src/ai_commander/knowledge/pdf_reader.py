@@ -285,12 +285,12 @@ def _norm_line(t: str) -> str:
 def _strip_headers_footers(pages_lines, heights):
     """Retire numeros de page isoles et lignes repetees en haut/bas."""
     counts: dict[str, int] = {}
-    for lines, h in zip(pages_lines, heights):
+    for lines, h in zip(pages_lines, heights, strict=False):
         for ln in lines:
             if ln.y > h - 64 or ln.y < 64:
                 counts[_norm_line(ln.text)] = counts.get(_norm_line(ln.text), 0) + 1
     out = []
-    for lines, h in zip(pages_lines, heights):
+    for lines, h in zip(pages_lines, heights, strict=False):
         kept, header, footer = [], "", ""
         for ln in lines:
             edge = ln.y > h - 64 or ln.y < 64
@@ -331,7 +331,7 @@ def _extract_toc(pages: list[PdfPage]) -> list[tuple[str, int]]:
             if all(n is not None for _, n in paired):
                 toc = paired
             elif len(titles) == len(nums):
-                toc = [(t, n) for (_, t), (_, n) in zip(titles, nums)]
+                toc = [(t, n) for (_, t), (_, n) in zip(titles, nums, strict=False)]
         if toc:
             head = [p.paragraphs[0]] if p.paragraphs else []
             p.paragraphs = head + [f"{t} .... Page {n}" for t, n in toc]
@@ -353,7 +353,6 @@ def ocr_available() -> bool:
 def _ocr_page(page) -> str:
     """OCR de la plus grande image de la page (page scannee)."""
     from rapidocr_onnxruntime import RapidOCR
-    import io
     import tempfile
     images = list(page.images)
     if not images:
@@ -411,7 +410,7 @@ def read_pdf(path: str | Path, ocr: bool = False) -> PdfDocument:
 
     pages = []
     stripped = _strip_headers_footers(pages_lines, heights)
-    for i, ((lines, header, footer), n_img) in enumerate(zip(stripped, metas), start=1):
+    for i, ((lines, header, footer), n_img) in enumerate(zip(stripped, metas, strict=False), start=1):
         ordered = _order(lines)
         blocks = _blocks_from_lines(ordered)
         paras = [re.sub(r"\s+", " ", " ".join(l.text for l in b)).strip() for b in blocks]

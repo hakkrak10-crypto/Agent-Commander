@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from ai_commander.core.commander import Commander, DependencyError, PermissionDenied
-from ai_commander.core.errors import BudgetExceeded, StopActive
+from ai_commander.core.errors import StopActive
 from ai_commander.core.models import TaskStatus
 from ai_commander.memory.project_store import ProjectStore
 

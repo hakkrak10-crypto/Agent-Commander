@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from ai_commander.production.clip import (
-    ClipBrief, alternatives_apres_refus, choisir_producteur, conclure,
+    ClipBrief, choisir_producteur, conclure,
     deposer_mission, verifier_clip)
 
 BRIEF = ClipBrief(sujet="petit robot bleu qui salue, fond clair")
@@ -75,9 +75,10 @@ class TestClip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             clip = Path(tmp) / "clip.mp4"
             clip.write_bytes(b"\0" * 100_000)
-            sonde = lambda p: {"valide": True, "duree_s": 4.0,
-                               "dimensions": [720, 1280],
-                               "codec_video": "h264", "pistes_audio": 1}
+            def sonde(p):
+                return {"valide": True, "duree_s": 4.0,
+                        "dimensions": [720, 1280],
+                        "codec_video": "h264", "pistes_audio": 1}
             verdict = verifier_clip(clip, BRIEF, sonde_fn=sonde)
             self.assertFalse(verdict["accepte"])
             texte = " ".join(verdict["raisons"])

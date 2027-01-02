@@ -86,8 +86,9 @@ class TestThumbnail(unittest.TestCase):
         # Cas reel du 2026-12-24 : OCR lit "Place Game" et "arand theft auto"
         with tempfile.TemporaryDirectory() as tmp:
             img = _image(Path(tmp) / "thumbnail.png")
-            ocr = lambda p: [{"texte": "arand theft LUCIA auto Is REAL!? Place Game",
-                              "confiance": 0.9, "x": 0, "y": 0}]
+            def ocr(p):
+                return [{"texte": "arand theft LUCIA auto Is REAL!? Place Game",
+                         "confiance": 0.9, "x": 0, "y": 0}]
             verdict = verifier_thumbnail(img, BRIEF, ocr_fn=ocr)
             self.assertTrue(verdict["accepte"], verdict["raisons"])
 
