@@ -80,16 +80,16 @@ class DetailActivity : AppCompatActivity() {
         item.producteurId?.let { morceaux.add("producteur #$it") }
         binding.meta.text = morceaux.joinToString(" · ")
 
-        binding.criteres.text = item.criteres.ifBlank { "Aucun critere d'acceptation formule." }
-        binding.livrable.text = livrable?.contenu?.takeIf { it.isNotBlank() } ?: "Aucun livrable recu."
+        binding.criteres.text = item.criteres.ifBlank { "Aucun critère d'acceptation formulé." }
+        binding.livrable.text = livrable?.contenu?.takeIf { it.isNotBlank() } ?: "Aucun livrable reçu."
 
         remplirManques()
         remplirJugement()
 
         val resume = item.resume
-        binding.resumeControles.text = "Controles : " + resume.ok + " reussi(s), " +
-            resume.echec + " en echec, " + resume.nonVerifiable + " non verifiable(s), " +
-            resume.aJuger + " a juger."
+        binding.resumeControles.text = "Contrôles : " + resume.ok + " réussi(s), " +
+            resume.echec + " en échec, " + resume.nonVerifiable + " non vérifiable(s), " +
+            resume.aJuger + " à juger."
 
         val coherence = item.coherence
         if (coherence.isNullOrBlank()) {
@@ -114,9 +114,9 @@ class DetailActivity : AppCompatActivity() {
         if (item.manques.isEmpty()) {
             binding.manquesVide.visibility = View.VISIBLE
             binding.manquesVide.text = if (item.evaluation == null) {
-                item.raisonBlocage ?: "Pas encore d'evaluation."
+                item.raisonBlocage ?: "Pas encore d'évaluation."
             } else {
-                "Aucun ecart automatique. Les criteres laisses a ton jugement restent ta decision."
+                "Aucun écart automatique. Les critères laissés à ton jugement restent ta décision."
             }
             return
         }
@@ -165,11 +165,11 @@ class DetailActivity : AppCompatActivity() {
         val livrable = item.livrable ?: return
         val resume = item.resume
         val message = "Valider « " + item.titre + " » ?\n\n" +
-            "Livrable v" + livrable.version + " · controles : " + resume.ok + " reussi(s), " +
-            resume.echec + " en echec, " + item.manques.size + " point(s) a juger.\n\n" +
-            "La validation est definitive et debloque les taches suivantes."
+            "Livrable v" + livrable.version + " · contrôles : " + resume.ok + " réussi(s), " +
+            resume.echec + " en échec, " + item.manques.size + " point(s) à juger.\n\n" +
+            "La validation est définitive et débloque les tâches suivantes."
         AlertDialog.Builder(this)
-            .setTitle("Validation definitive")
+            .setTitle("Validation définitive")
             .setMessage(message)
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Valider") { _, _ -> valider() }
@@ -198,7 +198,7 @@ class DetailActivity : AppCompatActivity() {
                 is ApiResult.Ok -> {
                     Toast.makeText(
                         this@DetailActivity,
-                        "Tache #" + item.tacheId + " validee.",
+                        "Tâche #" + item.tacheId + " validée.",
                         Toast.LENGTH_LONG
                     ).show()
                     setResult(RESULT_OK)

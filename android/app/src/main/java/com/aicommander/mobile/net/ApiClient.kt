@@ -67,7 +67,7 @@ class ApiClient(private val baseUrl: String, private val token: String) {
                 ApiResult.Err(message, statut, code)
             }
         } catch (e: IOException) {
-            ApiResult.Err("Serveur injoignable. Verifie l'adresse, le reseau et le proxy.")
+            ApiResult.Err("Serveur injoignable. Vérifie l'adresse, le réseau et le proxy.")
         } catch (e: Exception) {
             ApiResult.Err("Reponse illisible du serveur.")
         } finally {

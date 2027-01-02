@@ -30,6 +30,7 @@ Le depot, a la racine :
     |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.13
     |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
     |   `-- API-HTTP.md                      API HTTP v0.13 : jeton, proxy public, page mobile
+    |-- android/                             application Android v0.13 : file de validation, APK par GitHub Actions
     |-- scripts/                             reserve (vide, un .gitkeep)
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
     |-- src/ai_commander/                    le code (detail ci-dessous)
@@ -502,6 +503,22 @@ Contexte, bilan, demonstration :
 | `bilan <projet> [--court]` | bilan honnete : ce qui est fait, ce qui reste, ce qui bloque |
 | `demo` | chaine complete sans cle API |
 
+## Valider depuis le telephone (application Android)
+
+L'app Android vit dans `android/`. Elle consomme l'API HTTP (`docs/API-HTTP.md`)
+et ne fait qu'une chose : valider les taches qui attendent une decision. Elle ne
+peut rien desserrer : ni autorisation, ni budget, ni mode, ni plan, ni reprise
+apres l'arret d'urgence.
+
+![Reglages de l'app](docs/captures/android-reglages.jpg)
+
+![File vide](docs/captures/android-file-vide.jpg)
+
+Installation, creation du jeton, notifications (verification toutes les
+15 minutes, sans Firebase) et construction de l'APK : `android/README.md`.
+L'APK de debug est produit par le workflow GitHub Actions
+`.github/workflows/android-debug.yml`.
+
 ## Ce que le projet ne fait pas
 
 - Il ne produit pas les livrables lui-meme. Il delegue a un producteur (LLM, Kiro, Muse, ou le producteur simule des tests). Sans producteur accessible, il ne livre rien.
@@ -516,4 +533,4 @@ Contexte, bilan, demonstration :
 - Sans ta validation, rien n'est valide : une tache peut rester indefiniment « a verifier ».
 - Le serveur local n'a ni authentification, ni HTTPS, ni file d'attente, ni multi-utilisateur ; il n'ecoute que sur 127.0.0.1 et perd les inventaires au redemarrage.
 - Il ne genere pas de video IA. La generation video de Muse est bloquee pour ce compte et cette region (verifie le 2026-12-12, reteste les 2026-12-19 et 2026-12-23) : il sait briefer, tenter une fois, refuser de mentir et proposer une alternative, pas livrer un clip tout seul.
-- Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web ni d'API HTTP, pas d'app mobile : le mode chat vit dans le terminal. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).
+- Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web : le mode chat vit dans le terminal. L'API HTTP et l'app Android existent depuis la v0.13 (`docs/API-HTTP.md`, `android/`) et restent des surfaces de lecture et de validation. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).

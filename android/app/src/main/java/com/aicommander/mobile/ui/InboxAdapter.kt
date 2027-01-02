@@ -28,11 +28,11 @@ class InboxAdapter(private val clic: (InboxItem) -> Unit) :
                 "Livrable v" + livrable.version + " · " + livrable.mots + " mots · mission #" +
                     (item.missionId ?: 0)
             }
-            resume.text = "Controles : " + item.resume.ok + " reussi(s), " + item.resume.echec +
-                " en echec, " + item.resume.nonVerifiable + " non verifiable(s), " +
-                item.resume.aJuger + " a juger"
+            resume.text = "Contrôles : " + item.resume.ok + " réussi(s), " + item.resume.echec +
+                " en échec, " + item.resume.nonVerifiable + " non vérifiable(s), " +
+                item.resume.aJuger + " à juger"
             etat.text = if (item.preteAValider) {
-                "Prete a valider"
+                "Prête à valider"
             } else {
                 item.raisonBlocage ?: "En attente"
             }

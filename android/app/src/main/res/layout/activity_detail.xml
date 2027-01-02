@@ -53,7 +53,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Criteres d'acceptation"
+                android:text="Critères d'acceptation"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -124,7 +124,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Criteres laisses a ton jugement"
+                android:text="Critères laissés à ton jugement"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -133,7 +133,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Aucun critere laisse au jugement humain."
+                android:text="Aucun critère laissé au jugement humain."
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -178,7 +178,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:enabled="false"
-                    android:text="Valider la tache" />
+                    android:text="Valider la tâche" />
             </LinearLayout>
 
             <TextView

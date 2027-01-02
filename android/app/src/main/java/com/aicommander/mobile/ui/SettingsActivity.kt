@@ -57,8 +57,8 @@ class SettingsActivity : AppCompatActivity() {
                 is ApiResult.Ok -> {
                     val version = reponse.valeur.optString("version", "?")
                     val arret = reponse.valeur.optBoolean("arret_urgence", false)
-                    val etat = if (arret) "Arret d'urgence actif." else "Arret d'urgence inactif."
-                    afficher("Connecte. Version $version. $etat", erreur = false)
+                    val etat = if (arret) "Arrêt d'urgence actif." else "Arrêt d'urgence inactif."
+                    afficher("Connecté. Version $version. $etat", erreur = false)
                 }
                 is ApiResult.Err -> afficher(reponse.message, erreur = true)
             }
@@ -78,14 +78,14 @@ class SettingsActivity : AppCompatActivity() {
         }
         if (Settings.enClair(url)) {
             AlertDialog.Builder(this)
-                .setTitle("Connexion non chiffree")
+                .setTitle("Connexion non chiffrée")
                 .setMessage(
                     "Cette adresse est en http : le jeton et les livrables circulent en clair " +
-                        "sur le reseau. A n'utiliser que sur un reseau de confiance, jamais " +
-                        "depuis l'exterieur. Continue ?"
+                        "sur le réseau. À n'utiliser que sur un réseau de confiance, jamais " +
+                        "depuis l'extérieur. Continue ?"
                 )
                 .setNegativeButton("Annuler", null)
-                .setPositiveButton("Enregistrer quand meme") { _, _ -> sauver(url, cle) }
+                .setPositiveButton("Enregistrer quand même") { _, _ -> sauver(url, cle) }
                 .show()
             return
         }
@@ -98,7 +98,7 @@ class SettingsActivity : AppCompatActivity() {
         reglages.token = cle
         reglages.dernierTotalNotifie = 0
         Scheduler.synchroniser(this)
-        afficher("Enregistre.", erreur = false)
+        afficher("Enregistré.", erreur = false)
         finish()
     }
 

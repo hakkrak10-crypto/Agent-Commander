@@ -11,7 +11,7 @@
         android:layout_height="?attr/actionBarSize"
         android:background="?attr/colorPrimary"
         app:navigationIcon="@android:drawable/ic_menu_revert"
-        app:title="Reglages"
+        app:title="Réglages"
         app:titleTextColor="?attr/colorOnPrimary" />
 
     <ScrollView
@@ -62,7 +62,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Le jeton se cree sur le serveur avec « api token-create --name telephone ». Il ne s'affiche qu'une fois : garde-le. L'app le stocke dans son espace prive."
+                android:text="Le jeton se crée sur le serveur avec « api token-create --name telephone ». Il ne s'affiche qu'une fois : garde-le. L'app le stocke dans son espace privé."
                 android:textSize="12sp" />
 
             <Button

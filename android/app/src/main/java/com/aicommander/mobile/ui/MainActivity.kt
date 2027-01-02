@@ -106,16 +106,16 @@ class MainActivity : AppCompatActivity() {
         binding.file.visibility = View.GONE
         binding.erreur.visibility = View.GONE
         binding.vide.visibility = View.VISIBLE
-        binding.titreVide.text = "Serveur non configure"
+        binding.titreVide.text = "Serveur non configuré"
         binding.texteVide.text =
-            "Renseigne l'adresse du serveur et le jeton dans Reglages (menu en haut a droite)."
+            "Renseigne l'adresse du serveur et le jeton dans Réglages (menu en haut à droite)."
     }
 
     private fun sousTitre(total: Int) {
         supportActionBar?.subtitle = when (total) {
             0 -> getString(R.string.rien_a_valider)
-            1 -> "1 tache a valider"
-            else -> "$total taches a valider"
+            1 -> "1 tâche à valider"
+            else -> "$total tâches à valider"
         }
     }
 

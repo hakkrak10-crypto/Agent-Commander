@@ -26,8 +26,8 @@ object Notifications {
 
     fun creerCanal(context: Context) {
         val canal = NotificationChannel(
-            CANAL, "Taches a valider", NotificationManager.IMPORTANCE_DEFAULT
-        ).apply { description = "Une tache attend ta decision sur AI Commander." }
+            CANAL, "Tâches à valider", NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "Une tâche attend ta décision sur AI Commander." }
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(canal)
     }
 
@@ -55,9 +55,9 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val titre = if (total == 1) {
-            "Une tache attend ta decision"
+            "Une tâche attend ta décision"
         } else {
-            "$total taches attendent ta decision"
+            "$total tâches attendent ta décision"
         }
         val notification = NotificationCompat.Builder(context, CANAL)
             .setSmallIcon(R.drawable.ic_notification)

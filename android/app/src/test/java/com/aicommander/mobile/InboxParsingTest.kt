@@ -55,7 +55,7 @@ class InboxParsingTest {
         val item = InboxItem.liste(JSONObject(exemple))[0]
         val controles = item.evaluation?.controles.orEmpty()
         assertTrue(controles.contains("sources"))
-        assertTrue(controles.contains("en echec"))
+        assertTrue(controles.contains("en échec"))
     }
 
     @Test

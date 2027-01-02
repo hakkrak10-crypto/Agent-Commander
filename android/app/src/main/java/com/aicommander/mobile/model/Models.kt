@@ -27,9 +27,9 @@ data class Resume(val ok: Int, val echec: Int, val nonVerifiable: Int, val aJuge
 data class Manque(val critere: String, val type: String, val observation: String?) {
     val libelleType: String
         get() = when (type) {
-            "echec" -> "Echec"
-            "non_verifiable" -> "Non verifiable"
-            else -> "A juger"
+            "echec" -> "Échec"
+            "non_verifiable" -> "Non vérifiable"
+            else -> "À juger"
         }
     companion object {
         fun liste(a: JSONArray?): List<Manque> {
@@ -39,7 +39,7 @@ data class Manque(val critere: String, val type: String, val observation: String
                 val o = a.optJSONObject(i) ?: continue
                 out.add(
                     Manque(
-                        critere = o.optString("critere", "critere"),
+                        critere = o.optString("critere", "critère"),
                         type = o.optString("type", "a_juger"),
                         observation = o.texte("observation")
                     )
@@ -109,7 +109,7 @@ data class Evaluation(
             val sb = StringBuilder()
             for (i in 0 until controles.length()) {
                 val c = controles.optJSONObject(i) ?: continue
-                sb.append("- ").append(c.optString("critere", "critere"))
+                sb.append("- ").append(c.optString("critere", "critère"))
                     .append(" : ").append(libelleResultat(c.optString("resultat")))
                 val observation = c.texte("observation")
                 if (observation != null) sb.append("\n  ").append(observation)
@@ -119,9 +119,9 @@ data class Evaluation(
         }
 
         private fun libelleResultat(resultat: String): String = when (resultat) {
-            "ok" -> "reussi"
-            "echec" -> "en echec"
-            "non_verifiable" -> "non verifiable"
+            "ok" -> "réussi"
+            "echec" -> "en échec"
+            "non_verifiable" -> "non vérifiable"
             else -> resultat
         }
     }
