@@ -25,6 +25,11 @@ def workspace_path() -> str:
     return os.environ.get("AI_COMMANDER_WORKSPACE", "data/workspace")
 
 
+def muse_work_path() -> str:
+    """Dossier d'echange avec Muse : une mission par sous-dossier mission-<n>."""
+    return os.environ.get("AI_COMMANDER_MUSE_WORK", "data/muse-work")
+
+
 def llm_model() -> str:
     return os.environ.get("AI_COMMANDER_MODEL", "claude-sonnet-5-5")
 

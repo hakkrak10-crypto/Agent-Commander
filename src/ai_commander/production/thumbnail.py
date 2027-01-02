@@ -87,15 +87,23 @@ def choisir_producteur(disponibles: list[str] | None = None) -> dict:
 
 
 def deposer_mission(brief: ThumbnailBrief, work_root: str | Path,
-                    mission_id: str | int) -> Path:
-    """Ecrit le brief structure + MISSION.md, attend thumbnail.* + DONE."""
+                    mission_id: str | int, choix: dict | None = None) -> Path:
+    """Ecrit le brief structure + MISSION.md, attend thumbnail.* + DONE.
+
+    Le dossier est vide avant le depot : un thumbnail laisse par une mission
+    precedente ne peut pas etre pris pour le livrable de celle-ci.
+    """
     work = Path(work_root) / f"mission-{mission_id}"
     work.mkdir(parents=True, exist_ok=True)
+    for ancien in work.iterdir():
+        if ancien.is_file():
+            ancien.unlink()
     (work / "brief.json").write_text(
         json.dumps(asdict(brief), ensure_ascii=False, indent=2), encoding="utf-8")
     (work / "MISSION.md").write_text(brief.texte_mission(), encoding="utf-8")
     _journal(work, {"evenement": "mission_deposee", "titre": brief.titre,
-                    "format": brief.format, "dimensions": brief.dimensions})
+                    "format": brief.format, "dimensions": brief.dimensions,
+                    "producteur": (choix or {}).get("producteur")})
     return work
 
 

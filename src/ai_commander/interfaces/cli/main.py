@@ -2,6 +2,7 @@
 import argparse
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from ai_commander import i18n
 from ai_commander.config import settings
@@ -21,6 +22,9 @@ from ai_commander.intelligence.resource_intelligence import producer_report, ren
 from ai_commander.memory.project_store import ProjectStore
 from ai_commander.orchestration.mission_engine import MissionEngine, send_action
 from ai_commander.producers.registry import KINDS, ProducerRegistry
+from ai_commander.production import clip as clip_module
+from ai_commander.production import runner as production
+from ai_commander.production import thumbnail as thumbnail_module
 
 
 @dataclass
@@ -83,6 +87,30 @@ def build_parser() -> argparse.ArgumentParser:
     add("missions", "Lister les missions", ("project_id", ID))
     add("cost", "Couts et consommation", ("project_id", ID))
     add("resources", "Comparer les producteurs", ("capability", {"nargs": "?", "default": None}))
+    add("thumbnail", "Mission thumbnail : brief, producteur, attente, verdict", ("sujet", {}),
+        ("--titre", {"default": None, "help": "titre EXACT a afficher (defaut : le sujet)"}),
+        ("--format", {"choices": list(thumbnail_module.FORMATS), "default": "vertical"}),
+        ("--logos", {"default": "PlaceGame", "help": "logos separes par des virgules"}),
+        ("--producteur", {"default": None, "help": "imposer un producteur du registre"}),
+        ("--attendre", {"type": float, "default": 600.0,
+                        "help": "secondes d'attente du livrable (0 : deposer et rendre la main)"}),
+        ("--mission", {"type": int, "default": None,
+                       "help": "reprendre une mission deja deployee : verifier son livrable"}),
+        ("--dossier", {"default": None,
+                       "help": "racine des missions (defaut AI_COMMANDER_MUSE_WORK)"}))
+    add("clip", "Mission clip : brief, producteur, attente, verdict", ("sujet", {}),
+        ("--duree", {"type": float, "default": 10.0, "help": "duree cible en secondes"}),
+        ("--format", {"choices": list(clip_module.FORMATS), "default": "vertical"}),
+        ("--audio", {"action": "store_true", "help": "le brief attend une piste audio"}),
+        ("--producteur", {"default": None, "help": "imposer un producteur du registre"}),
+        ("--sans-muse", {"action": "store_true",
+                         "help": "aller directement aux alternatives prouvees"}),
+        ("--attendre", {"type": float, "default": 600.0,
+                        "help": "secondes d'attente du livrable (0 : deposer et rendre la main)"}),
+        ("--mission", {"type": int, "default": None,
+                       "help": "reprendre une mission deja deployee : verifier son livrable"}),
+        ("--dossier", {"default": None,
+                       "help": "racine des missions (defaut AI_COMMANDER_MUSE_WORK)"}))
     add("auth-request", "Demander une autorisation", ("project_id", ID), ("action", {}))
     add("auth-decide", "Approuver ou refuser", ("auth_id", ID), ("decision", {"choices": ["approve", "deny"]}))
     add("show", "Etat complet d'un projet", ("project_id", ID))
@@ -161,6 +189,51 @@ def show_project(ctx: Context, project_id: int) -> None:
         print(i18n.t("autorisation_ligne", id=a.id, decision=a.decision.value, action=a.action))
     if not s["autorisations"]:
         print(i18n.t("aucune_autorisation"))
+
+
+def render_production(r: dict) -> str:
+    """Rendu d'une mission de production : producteur, dossier, verdict, suite.
+
+    Sortie en francais, comme les modules production eux-memes : leurs briefs,
+    leurs journaux et leurs raisons de refus sont des faits enregistres.
+    """
+    choix = r["producteur"]
+    lignes = [f"Mission {r['type']} #{r['mission_id']} deployee dans {r['dossier']}",
+              f"Producteur : {choix['producteur']} ({choix['mode']}) - {choix['raison']}"]
+    if choix.get("condition"):
+        lignes.append(f"Condition : {choix['condition']}")
+    statut = r["statut"]
+    if statut == "en_attente":
+        lignes.append("Aucun livrable dans le delai : la mission reste en attente sur place.")
+        lignes.append(f"Quand le livrable est depose avec DONE, reprends-la : "
+                      f"--mission {r['mission_id']} --dossier {Path(r['dossier']).parent}")
+    elif statut == "brief_pret":
+        lignes.append(f"Producteur sans API ici : le brief est pret dans "
+                      f"{r['dossier']}/MISSION.md")
+        lignes.append("Traite-le a la main, depose le clip.mp4 puis DONE dans ce dossier, "
+                      f"et reprends : --mission {r['mission_id']} --dossier "
+                      f"{Path(r['dossier']).parent}")
+    elif statut == "refus_producteur":
+        resultat = r["resultat"]
+        lignes.append("Le producteur a refuse la mission (ce n'est pas un echec de Commander) :")
+        lignes.append(f"  {resultat['message_exact']}")
+        lignes.append("Alternatives reelles, avec leurs conditions :")
+        for a in resultat["alternatives"]:
+            lignes.append(f"  - {a['producteur']} ({a['mode']}) : {a['note']} ; {a['condition']}")
+    else:
+        verdict = r.get("verdict") or {}
+        lignes.append("Verdict : accepte" if statut == "accepte" else "Verdict : refuse")
+        details = verdict.get("details") or {}
+        for cle in ("dimensions", "taille_octets", "duree_s", "ecart_duree_s",
+                    "format_image", "codec_video", "pistes_audio", "ocr_disponible"):
+            if cle in details:
+                lignes.append(f"  {cle} : {details[cle]}")
+        if verdict.get("raisons"):
+            lignes.append("Raisons :")
+            lignes += [f"  - {raison}" for raison in verdict["raisons"]]
+        if statut == "refuse":
+            lignes.append(f"Demande de correction ecrite : {r['dossier']}/CORRECTION.md")
+    return "\n".join(lignes)
 
 
 def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
@@ -285,6 +358,24 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
                   + (i18n.t("cout_tokens_estimes", n=u["tokens_estimes"]) if u["tokens_estimes"] else ""))
     elif cmd == "resources":
         print(render_report(producer_report(store, args.capability)))
+    elif cmd == "thumbnail":
+        ctx.commander.ensure_running()
+        brief = thumbnail_module.ThumbnailBrief(
+            sujet=args.sujet, titre=args.titre or args.sujet, format=args.format,
+            logos=[x.strip() for x in args.logos.split(",") if x.strip()])
+        print(render_production(production.executer_thumbnail(
+            brief, work_root=args.dossier, producteur=args.producteur,
+            attendre_s=args.attendre, should_stop=ctx.commander.is_stopped,
+            mission_id=args.mission)))
+    elif cmd == "clip":
+        ctx.commander.ensure_running()
+        brief = clip_module.ClipBrief(
+            sujet=args.sujet, duree_cible_s=args.duree, format=args.format,
+            audio_attendu=args.audio)
+        print(render_production(production.executer_clip(
+            brief, work_root=args.dossier, producteur=args.producteur,
+            attendre_s=args.attendre, should_stop=ctx.commander.is_stopped,
+            tenter_muse=not args.sans_muse, mission_id=args.mission)))
     elif cmd == "auth-request":
         a = c.request_authorization(args.project_id, args.action)
         print(i18n.t("autorisation_demandee", id=a.id, action=a.action))

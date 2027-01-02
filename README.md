@@ -72,14 +72,15 @@ Le code :
     |   `-- external_tools.py          un outil externe appris (pdftotext), avec verification croisee
     |-- production/                    missions de production visuelle
     |   |-- thumbnail.py               brief, choix du producteur, verification (dimensions, titre, logos)
-    |   `-- clip.py                    brief clip 10 s, tentative unique, refus gere sans mensonge
+    |   |-- clip.py                    brief clip 10 s, tentative unique, refus gere sans mensonge
+    |   `-- runner.py                  enchaine choix, depot, attente et verdict pour la CLI
     |-- integrations/                  les services externes
     |   `-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
     |-- config/                        la configuration
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 53 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 55 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -122,6 +123,26 @@ Les tests :
     commander grants 1 ; commander grant-revoke 1 ; commander mode-set 1 assiste
 
 L'autopilot s'arrete et explique des qu'une autorisation, le budget ou la limite de tentatives manque. Il ne valide jamais.
+
+## Production visuelle (thumbnail, clip)
+
+    commander thumbnail "Lucia GTA 6" --titre "LUCIA IS REAL!?" --format vertical
+    commander clip "petit robot bleu qui salue" --duree 10 --format vertical
+    commander clip "..." --sans-muse                 # brief pret pour Google Flow
+    commander thumbnail "..." --mission 3 --dossier data/muse-work   # reprendre et verifier
+
+Les deux commandes choisissent le producteur dans le registre des capacites reelles des modules
+(`production/thumbnail.py`, `production/clip.py`), jamais sur une capacite supposee : Muse pour
+l'image ; pour la video, Muse une seule fois (generation bloquee compte/region, verifie le
+2026-12-23) puis les routes prouvees sans API (Google Flow, Kaggle), qui recoivent un brief a
+traiter a la main. Kiro n'est jamais choisi : code seulement.
+
+La mission est ecrite dans `data/muse-work/mission-<n>/` (`MISSION.md`, `brief.json`), le
+producteur y depose son livrable puis le fichier `DONE`. La commande attend (`--attendre`,
+600 s par defaut, `0` pour deposer et rendre la main), verifie mecaniquement (dimensions,
+taille, titre lu par OCR, logos ; duree, dimensions et pistes par ffprobe) et rend un verdict
+avec ses raisons. Un refus ecrit `CORRECTION.md`. Sans livrable, aucun verdict n'est rendu :
+la mission reste sur place et se reprend avec `--mission <n> --dossier <racine>`.
 
 ## Memoire (6 categories : session, projet, preferences, strategique, documentaire, contexte)
 
@@ -459,6 +480,8 @@ Producteurs et missions :
 | `missions <projet>` | liste les missions |
 | `cost <projet>` | couts et consommation par producteur |
 | `resources [capacite]` | compare les producteurs sur des faits observes |
+| `thumbnail <sujet> --titre <titre> [--format] [--logos] [--attendre] [--mission]` | mission thumbnail : producteur, brief, attente, verdict |
+| `clip <sujet> [--duree] [--format] [--audio] [--sans-muse] [--attendre] [--mission]` | mission clip : producteur, brief, attente, verdict |
 
 Autorisations, modes, arret :
 

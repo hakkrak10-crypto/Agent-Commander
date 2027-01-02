@@ -148,9 +148,16 @@ def alternatives_apres_refus(producteur_refuse: str) -> list[dict]:
 
 def deposer_mission(brief: ClipBrief, work_root: str | Path,
                     mission_id: str | int, choix: dict | None = None) -> Path:
-    """Ecrit brief.json + MISSION.md, attend clip.mp4 OU ECHEC.md, puis DONE."""
+    """Ecrit brief.json + MISSION.md, attend clip.mp4 OU ECHEC.md, puis DONE.
+
+    Le dossier est vide avant le depot : un clip ou un ECHEC.md laisse par une
+    mission precedente ne peut pas etre pris pour le resultat de celle-ci.
+    """
     work = Path(work_root) / f"mission-{mission_id}"
     work.mkdir(parents=True, exist_ok=True)
+    for ancien in work.iterdir():
+        if ancien.is_file():
+            ancien.unlink()
     (work / "brief.json").write_text(
         json.dumps(asdict(brief), ensure_ascii=False, indent=2), encoding="utf-8")
     (work / "MISSION.md").write_text(brief.texte_mission(), encoding="utf-8")

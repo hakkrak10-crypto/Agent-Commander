@@ -3,6 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from ai_commander.config import settings
 from ai_commander.core import multifile
 from ai_commander.core.criteria import parse_criteria
 from ai_commander.core.errors import ProducerError
@@ -144,9 +145,9 @@ class MuseProducer:
     producteurs : le CORE verifie ensuite sans croire sur parole.
     """
 
-    def __init__(self, work_root: str = "data/muse-work", timeout: int | None = None,
+    def __init__(self, work_root: str | None = None, timeout: int | None = None,
                  poll_interval: float = 2.0):
-        self.work_root = Path(work_root)
+        self.work_root = Path(work_root or settings.muse_work_path())
         self.poll_interval = poll_interval
         self.timeout = timeout or int(os.environ.get("AI_COMMANDER_MUSE_TIMEOUT", "600"))
 
