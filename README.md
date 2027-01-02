@@ -38,9 +38,11 @@ Le depot, a la racine :
     |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
     |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.14
     |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
-    |   `-- API-HTTP.md                      API HTTP v0.14 : jeton, proxy public, page mobile
+    |   |-- API-HTTP.md                      API HTTP v0.14 : jeton, proxy public, page mobile
+    |   `-- SCENARIO-SHORT.md                scenario de demonstration : un short pilote de bout en bout
     |-- android/                             application Android v0.14 : file de validation, APK par GitHub Actions
     |-- scripts/                             setup-git.sh : configuration locale de la signature Git
+    |                                        scenario-short.sh : demonstration d'un short pilote de bout en bout
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
     |-- src/ai_commander/                    le code (detail ci-dessous)
     `-- tests/                               les tests (detail ci-dessous)
@@ -357,6 +359,27 @@ Ce qui vient de se passer, dans l'ordre : la demande devient un projet avec un b
     Annonce de succes coherente avec les controles effectues.
 
 Pour un vrai producteur, remplace `producteur-simule` par un producteur `llm` (cle Anthropic ou Gemini dans `.env`), `kiro` ou `muse`, et demande l'autorisation `envoyer_mission:<son nom>`.
+
+### Le scenario du short, pret a lancer
+
+`scripts/scenario-short.sh` monte un projet reel — les Infinite Hours de
+Fortnite du 2 janvier 2027 — avec ses trois taches, leurs dependances et les
+criteres de format du short, puis lance la chaine jusqu'au controle :
+
+    ./scripts/scenario-short.sh            # producteur simule : aucun cout, aucune cle
+    ./scripts/scenario-short.sh --llm      # vrai modele : cle et prix dans .env
+
+La premiere execution s'arrete apres la tache 1, qui attend ta validation :
+le CORE refuse de demarrer les taches suivantes avant. Tu valides depuis le
+telephone, tu relances la meme commande, la suite part. Relancer ne cree ni
+projet, ni tache, ni mission en double.
+
+Les criteres sont ceux du format reel. Ce qui se verifie sur un texte
+(`contient:`, `min_mots:`) est controle par le CORE ; ce qui se mesure sur le
+fichier video (8 a 10 plans par minute, aucun plan fige, aucun plan noir,
+sous-titres dans le tiers bas, noms et nombres lisibles, audio a -14 LUFS)
+reste au jugement humain, et le rapport le liste a part au lieu de faire
+semblant de le verifier. Detail : `docs/SCENARIO-SHORT.md`.
 
 ## Comment fonctionne le coeur
 
