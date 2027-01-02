@@ -1,16 +1,22 @@
 # AI COMMANDER - v0.14
 
-Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib), avec une seule dependance externe : pypdf (lecture PDF).
+Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib), avec une seule dependance externe : pypdf (lecture PDF). L'execution de code demande Linux avec bubblewrap.
 
 ## Installation (Linux)
 
     cd Agent-Commander
     uv sync                      # ou : python3 -m venv .venv && . .venv/bin/activate
     cp .env.example .env         # puis remplis les cles necessaires (Anthropic ou Gemini)
+    sudo apt install bubblewrap  # execution de code isolee ; sans lui, elle est refusee
+
+L'execution de code (critere `executer_ok`, commande `commander executer`) passe
+par un bac a sable bubblewrap. Sans `bwrap` installe et capable de demarrer,
+l'execution est **refusee** : aucune commande ne part sans isolation. C'est
+volontaire, et c'est ce que verifient les tests de `tests/safety/`.
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 333 tests
+    uv run python -m unittest discover -s tests -t . -v      # 334 tests
     # tests seulement : pillow (images des tests) et poppler-utils (pdftotext) ;
     # la CI les installe, voir .github/workflows/python-tests.yml
     uv run commander demo                                    # chaine complete sans cle API
@@ -63,7 +69,7 @@ Le code :
     |   |-- adapters.py                simulated, llm, kiro, muse
     |   `-- contracts.py               MissionRequest, MissionResult, interface d'adaptateur
     |-- execution/                     l'execution controlee
-    |   |-- sandbox.py                 liste blanche, pas de shell, limites CPU / memoire / fichier, delai
+    |   |-- sandbox.py                 bubblewrap obligatoire, liste blanche, pas de shell, limites, delai
     |   `-- command_gateway.py         seule voie vers le bac a sable (arret + permission + journal)
     |-- memory/                        la memoire du projet
     |   |-- project_store.py           stockage SQLite : projets, taches, missions, livrables, journal, memoire
@@ -378,7 +384,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 | Arret d'urgence | missions, commandes, attente d'un producteur | `stop` bloque tout depart et interrompt l'attente ; `resume` leve l'arret |
 | Memoire sans secrets | toute ecriture en memoire | motifs de cles, jetons et mots de passe refuses ; 2000 caracteres au plus ; lecon apprise seulement apres correction ou blocage |
 | Evaluation honnete | chaque livrable | l'annonce du producteur est comparee aux controles ; le jugement humain est liste a part |
-| Bac a sable | execution de code | liste blanche (python3), pas de shell, options `-c` et `-m` refusees, chemins bornes au dossier, limites CPU / memoire / taille de fichier, delai de 10 s |
+| Bac a sable | execution de code | isolation bubblewrap obligatoire : `/usr` en lecture seule, seul le dossier de travail visible, pas de reseau ; sans `bwrap` fonctionnel l'execution est refusee, sans repli. En plus : liste blanche (python3), pas de shell, options `-c` et `-m` refusees, chemins bornes au dossier, limites CPU / memoire / taille de fichier, delai de 10 s |
 | Autopilot sans validation | mode autorise | enchaine envoi, verification et correction dans le perimetre, s'arrete des qu'une autorisation, le budget ou la limite manque, et ne valide jamais |
 | Contexte emotionnel isole | analyse du ton | n'importe ni le CORE ni les autorisations (un test le verifie) ; indice temporaire, 4 h par defaut, 24 h au plus |
 
@@ -658,7 +664,7 @@ code est dans `android/README.md`.
 ## Ce que le projet ne fait pas
 
 - Il ne produit pas les livrables lui-meme. Il delegue a un producteur (LLM, Kiro, Muse, ou le producteur simule des tests). Sans producteur accessible, il ne livre rien.
-- Le bac a sable n'est pas une isolation forte. La liste blanche se limite a `python3`, il n'y a pas de conteneur, et le reseau n'est coupe que si `unshare` est disponible sur la machine ; sinon l'execution continue sans isolation reseau.
+- L'execution de code demande Linux avec bubblewrap installe. Elle tourne alors sous `bwrap` : `/usr` en lecture seule, seul le dossier de travail visible, pas de reseau, pas de session. Si `bwrap` est absent ou ne demarre pas (espace de noms non privilegie bloque par AppArmor, par exemple), l'execution est refusee : le projet ne se rabat jamais sur une execution sans isolation. Ce n'est pas une machine virtuelle pour autant, le noyau reste partage, et la liste blanche se limite a `python3`.
 - Kiro est lance avec `--trust-all-tools` : ses outils ne sont pas bornes par le bac a sable d'AI COMMANDER. Le controle repose sur la machine cloud pilotee et sur l'autorisation `envoyer_mission:kiro`.
 - L'arret d'urgence interrompt l'attente d'un producteur par fichiers (Muse), pas un appel Kiro deja en cours.
 - L'execution chez un producteur externe n'est pas observable : on voit l'envoi et le retour, pas ce qu'il fait entre les deux.
