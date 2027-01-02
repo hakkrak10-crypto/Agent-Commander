@@ -140,3 +140,24 @@ class StandingGrant:
     uses: int
     created_at: str
     revoked_at: str | None
+
+
+@dataclass
+class ChatSession:
+    """Une conversation avec l'outil (mode chat)."""
+    id: int
+    project_id: int
+    language: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass
+class ChatMessage:
+    """Un tour de conversation. role : utilisateur | assistant | systeme."""
+    id: int
+    session_id: int
+    role: str
+    content: str
+    created_at: str
+    meta: dict

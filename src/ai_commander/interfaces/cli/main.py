@@ -11,6 +11,7 @@ from ai_commander.execution.command_gateway import CommandGateway
 from ai_commander.execution.sandbox import Sandbox
 from ai_commander.integrations.llm import make_client
 from ai_commander.intelligence import planner
+from ai_commander.intelligence.chat import ChatEngine, render_history, render_reply
 from ai_commander.intelligence.context_engine import LABELS, ContextEngine, render_reading
 from ai_commander.intelligence.reporting import build_bilan, render_bilan
 from ai_commander.memory.memory_service import RELIABILITY, SCOPES
@@ -117,6 +118,14 @@ def build_parser() -> argparse.ArgumentParser:
         ("--project", {"type": int, "default": None}), ("--no-save", {"action": "store_true"}))
     add("context-correct", "Corriger un indice contextuel memorise", ("item_id", ID),
         ("label", {"choices": ["neutre", *LABELS]}))
+    add("chat", "Discuter avec l'outil dans n'importe quelle langue (sans message : conversation interactive)",
+        ("project_id", ID), ("message", {"nargs": "?", "default": None}),
+        ("--session", {"type": int, "default": None}),
+        ("--new", {"action": "store_true", "help": "Demarrer une nouvelle conversation"}))
+    add("chat-confirm", "Appliquer la proposition en attente", ("session_id", ID))
+    add("chat-cancel", "Jeter la proposition en attente", ("session_id", ID))
+    add("chat-show", "Historique d'une conversation", ("session_id", ID))
+    add("chat-sessions", "Lister les conversations d'un projet", ("project_id", ID))
     return p
 
 
@@ -150,6 +159,42 @@ def show_project(ctx: Context, project_id: int) -> None:
         print(f"  #{a.id} [{a.decision.value}] {a.action}")
     if not s["autorisations"]:
         print("  (aucune)")
+
+
+def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
+                     new_session: bool) -> None:
+    """Conversation interactive : chaque reponse peut proposer une action, rien ne part sans /confirm."""
+    session = chat.open_session(project_id, session_id, new_session)
+    print(f"Conversation #{session.id} sur le projet {project_id}. "
+          "/confirm pour appliquer, /cancel pour jeter, /quit pour sortir.")
+    while True:
+        try:
+            line = input("> ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        line = line.strip()
+        if not line:
+            continue
+        if line in ("/quit", "/quitter", "/exit"):
+            break
+        if line in ("/confirm", "/confirmer"):
+            try:
+                print("Applique : " + chat.confirm(session.id)["detail"])
+            except (ValueError, CommanderError) as exc:
+                print(f"Erreur : {exc}", file=sys.stderr)
+            continue
+        if line in ("/cancel", "/annuler"):
+            try:
+                chat.cancel(session.id)
+                print("Proposition jetee.")
+            except (ValueError, CommanderError) as exc:
+                print(f"Erreur : {exc}", file=sys.stderr)
+            continue
+        try:
+            print(render_reply(chat.send(project_id, line, session_id=session.id)))
+        except (ValueError, CommanderError) as exc:
+            print(f"Erreur : {exc}", file=sys.stderr)
 
 
 def run(args: argparse.Namespace, ctx: Context) -> None:
@@ -319,6 +364,31 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
     elif cmd == "context-correct":
         ContextEngine(c.memory).correct(args.item_id, args.label)
         print("Indice contextuel corrige.")
+    elif cmd == "chat":
+        chat = ChatEngine(c, ctx.engine)
+        if args.message is not None:
+            print(render_reply(chat.send(args.project_id, args.message,
+                                         session_id=args.session, new_session=args.new)))
+        else:
+            chat_interactive(chat, args.project_id, args.session, args.new)
+    elif cmd == "chat-confirm":
+        print("Applique : " + ChatEngine(c, ctx.engine).confirm(args.session_id)["detail"])
+    elif cmd == "chat-cancel":
+        ChatEngine(c, ctx.engine).cancel(args.session_id)
+        print("Proposition jetee.")
+    elif cmd == "chat-show":
+        messages = store.list_chat_messages(args.session_id)
+        print(render_history(messages) or "Conversation vide.")
+        pending = ChatEngine(c, ctx.engine).pending_action(args.session_id)
+        if pending is not None:
+            print(f"Proposition en attente : {pending.summary or pending.type} "
+                  f"(commander chat-confirm {args.session_id})")
+    elif cmd == "chat-sessions":
+        sessions = store.list_chat_sessions(args.project_id)
+        for sess in sessions:
+            print(f"#{sess.id}  langue {sess.language or '-'}  {sess.created_at} -> {sess.updated_at}")
+        if not sessions:
+            print("Aucune conversation.")
     elif cmd == "stop":
         c.set_stopped(True)
         print("ARRET D'URGENCE actif : plus aucune mission ni commande ne partira.")

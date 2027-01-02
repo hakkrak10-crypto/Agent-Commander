@@ -43,3 +43,11 @@ def price_in() -> float:
 
 def price_out() -> float:
     return _float_env("AI_COMMANDER_PRICE_OUT")
+
+def prices_configured() -> bool:
+    """Vrai seulement si les deux prix sont renseignes.
+
+    Un seul prix renseigne donne un cout partiel : c'est encore un cout inconnu.
+    AI COMMANDER n'invente aucun tarif, donc 0 veut dire « pas configure », pas « gratuit ».
+    """
+    return price_in() > 0 and price_out() > 0

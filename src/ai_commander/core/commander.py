@@ -1,6 +1,7 @@
 """Facade du CORE : applique les regles (dependances, autorisations, budget, arret) et tient le journal."""
+from ai_commander.config import settings
 from ai_commander.core.errors import (  # noqa: F401  (re-exportes pour les autres modules et les tests)
-    BudgetExceeded, CommanderError, DependencyError, MissionLimitError, PermissionDenied,
+    BudgetExceeded, CommanderError, CostUnknown, DependencyError, MissionLimitError, PermissionDenied,
     PlanError, ProducerError, SandboxError, StopActive,
 )
 from ai_commander.core.models import (
@@ -10,6 +11,7 @@ from ai_commander.memory.memory_service import MemoryService
 from ai_commander.memory.project_store import ProjectStore
 
 MODES = ("assiste", "autorise")
+COST_ACTION = "cout_inconnu"
 
 
 class Commander:
@@ -220,6 +222,47 @@ class Commander:
         raise PermissionDenied(
             f"Action non autorisee : {action} "
             f"(demande-la avec « commander auth-request {project_id} {action} »)"
+        )
+
+    # ---- prix non configures : cout inconnu
+    def prices_known(self) -> bool:
+        return settings.prices_configured()
+
+    def ensure_known_cost(self, project_id: int, what: str = "action facturee") -> None:
+        """Prix non configures : un avertissement unique, puis blocage jusqu'a approbation explicite.
+
+        Decision de l'utilisateur (2 janvier 2027) : aucune action facturee ne demarre sur un cout
+        inconnu, l'avertissement ne se repete pas a chaque tache, et l'approbation est explicite.
+        L'approbation se donne comme toute autorisation : « commander auth-decide <id> approve ».
+        """
+        if self.prices_known():
+            return
+        explicit = self._explicit_decision(project_id, COST_ACTION)
+        if explicit is True:
+            return
+        if explicit is False:
+            raise CostUnknown(
+                "Prix non configures : l'approbation « cout inconnu » a ete refusee pour ce projet, "
+                "l'action reste bloquee. Renseigne AI_COMMANDER_PRICE_IN et AI_COMMANDER_PRICE_OUT dans .env."
+            )
+        pending = [
+            a for a in self.store.list_authorizations(project_id)
+            if a.action == COST_ACTION and a.decision == AuthDecision.EN_ATTENTE
+        ]
+        if pending:
+            raise CostUnknown(
+                f"Prix non configures : action bloquee jusqu'a l'approbation de l'autorisation "
+                f"#{pending[-1].id} (« commander auth-decide {pending[-1].id} approve »), "
+                "ou jusqu'a ce que les prix soient renseignes dans .env."
+            )
+        auth = self.request_authorization(project_id, COST_ACTION)
+        self.store.log_event(project_id, "cout_inconnu_avertissement",
+                             f"{what} : prix non configures, autorisation #{auth.id} demandee")
+        raise CostUnknown(
+            f"Prix non configures (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT a 0) : le cout de cette "
+            f"action est inconnu ({what}), donc rien ne demarre. Autorisation #{auth.id} demandee : approuve-la "
+            f"avec « commander auth-decide {auth.id} approve », ou renseigne les prix dans .env. "
+            "Cet avertissement ne se repete pas."
         )
 
     # ---- vue d'ensemble

@@ -2,7 +2,9 @@
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import BudgetExceeded, MissionLimitError, PermissionDenied, ProducerError, StopActive
 from ai_commander.core.models import Deliverable, Mission, MissionStatus, Project, Task, TaskStatus, ValidationStatus
+from ai_commander.integrations.llm import is_billable
 from ai_commander.intelligence.evaluation import correction_brief
+from ai_commander.producers.adapters import LLMProducer
 from ai_commander.producers.contracts import MissionRequest
 from ai_commander.producers.registry import ProducerRegistry
 
@@ -59,6 +61,10 @@ class MissionEngine:
             raise ValueError(f"La mission #{mission_id} ne peut pas etre envoyee (etat : {mission.status.value})")
         producer = self.store.get_producer(mission.producer_id)
         self.commander.require_permission(mission.project_id, send_action(producer.name))
+        adapter = self.registry.adapter_for(producer.name)
+        if isinstance(adapter, LLMProducer) and is_billable(adapter.llm):
+            # Aucune mission ne part sur un cout inconnu (prix non configures).
+            self.commander.ensure_known_cost(mission.project_id, f"mission #{mission_id} -> {producer.name}")
 
         if mission.attempt >= self.max_attempts:
             self.store.update_mission(mission_id, status=MissionStatus.BLOQUEE)
@@ -76,7 +82,6 @@ class MissionEngine:
                 )
 
         task = self.store.get_task(mission.task_id)
-        adapter = self.registry.adapter_for(producer.name)
         attempt = mission.attempt + 1
         self.store.update_mission(mission_id, status=MissionStatus.ENVOYEE, attempt=attempt)
         self.store.log_event(project.id, "mission_envoyee", f"#{mission_id} tentative {attempt} -> {producer.name}")

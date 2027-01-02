@@ -17,6 +17,14 @@ class BudgetExceeded(CommanderError):
     """Le budget du projet serait depasse."""
 
 
+class CostUnknown(PermissionDenied):
+    """Prix non configures : le cout de l'action est inconnu, donc rien ne demarre.
+
+    Sous-classe de PermissionDenied : la meme porte que les autorisations, et l'autopilot
+    s'arrete proprement au lieu de forcer.
+    """
+
+
 class StopActive(CommanderError):
     """L'arret d'urgence est actif."""
 
@@ -39,3 +47,7 @@ class PlanError(CommanderError):
 
 class MemoryRefused(CommanderError):
     """Element refuse par la memoire (secret, trop long, regle de categorie)."""
+
+
+class ChatError(CommanderError):
+    """Mode conversation : message invalide, proposition absente ou non applicable."""

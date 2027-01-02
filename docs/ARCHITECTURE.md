@@ -1,4 +1,4 @@
-# Correspondance specification / prompt de consolidation -> code (v0.12)
+# Correspondance specification / prompt de consolidation -> code (v0.13)
 
 | Besoin | Code |
 |--------|------|
@@ -10,6 +10,8 @@
 | Verification (criteres automatiques, multi-fichier, jamais « certifie ») | `intelligence/evaluation.py`, `core/criteria.py`, `core/multifile.py` |
 | Memoire intelligente (6 categories, provenance, fiabilite, expiration) | `memory/memory_service.py`, `memory/project_store.py` |
 | Contexte emotionnel (module ISOLE, ton et detail seulement) | `intelligence/context_engine.py` |
+| Mode chat : repond dans la langue, propose une action, ne decide rien | `intelligence/chat.py`, `interfaces/cli/main.py` |
+| Prix non configures : avertissement unique puis blocage | `core/commander.py` (`ensure_known_cost`), `config/settings.py` |
 | Bilan honnete et detection des blocages | `intelligence/reporting.py` |
 | Comparaison des producteurs (faits + niveau de preuve) | `intelligence/resource_intelligence.py` |
 | Interface terminal et demonstrateur | `interfaces/cli/main.py`, `interfaces/cli/demo.py` |
@@ -24,6 +26,14 @@
 - Le contexte emotionnel n'importe ni le CORE ni les autorisations (verifie par un test) : il ne peut
   modifier aucune permission, aucun mode, aucune regle de securite.
 - La memoire n'enregistre jamais de secret ; les etats contextuels expirent (4 h par defaut, 24 h max).
+- Le mode chat ne decide rien : il repond et propose au plus une action par tour. Une proposition
+  s'applique seulement par `chat-confirm`. Les verbes reserves (valider une tache, decider une
+  autorisation, changer de mode ou de budget, lever l'arret, accepter un plan) sont refuses dans
+  `intelligence/chat.py` avant tout appel au CORE.
+- Prix non configures (`AI_COMMANDER_PRICE_IN` / `_OUT` a 0) : un avertissement unique, puis
+  blocage jusqu'a approbation explicite de l'autorisation `cout_inconnu`. Aucune action facturee
+  (plan, chat, producteur `llm`) ne demarre sur un cout inconnu. Un modele factice (`offline`)
+  ne coute rien : son cout est connu, il vaut 0.
 - Migrations de base : additives seulement, avec copie de sauvegarde automatique avant migration.
 
 ## Permissions utilisees

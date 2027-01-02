@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ai_commander.core.models import (
-    AuthDecision, Authorization, Deliverable, Evaluation, MemoryItem, Mission, MissionStatus,
-    Producer, Project, StandingGrant, Task, TaskStatus, ValidationStatus,
+    AuthDecision, Authorization, ChatMessage, ChatSession, Deliverable, Evaluation, MemoryItem, Mission,
+    MissionStatus, Producer, Project, StandingGrant, Task, TaskStatus, ValidationStatus,
 )
 
 SCHEMA = """
@@ -117,6 +117,21 @@ CREATE TABLE IF NOT EXISTS memory_items (
     archived INTEGER NOT NULL DEFAULT 0,
     supersedes INTEGER REFERENCES memory_items(id)
 );
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    language TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES chat_sessions(id),
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'
+);
 CREATE TABLE IF NOT EXISTS standing_grants (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -153,7 +168,7 @@ class ProjectStore:
         names = {r["name"] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if "projects" not in names:
             return  # base neuve : rien a sauvegarder
-        pending = not {"memory_items", "standing_grants"} <= names
+        pending = not {"memory_items", "standing_grants", "chat_sessions", "chat_messages"} <= names
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
@@ -529,6 +544,67 @@ class ProjectStore:
     def delete_memory_item(self, item_id: int) -> None:
         self._exec("UPDATE memory_items SET supersedes = NULL WHERE supersedes = ?", (item_id,))
         self._exec("DELETE FROM memory_items WHERE id = ?", (item_id,))
+
+    # ---- mode chat : conversations et messages
+    def _row_to_chat_session(self, r: sqlite3.Row) -> ChatSession:
+        return ChatSession(
+            id=r["id"], project_id=r["project_id"], language=r["language"],
+            created_at=r["created_at"], updated_at=r["updated_at"],
+        )
+
+    def create_chat_session(self, project_id: int, language: str = "") -> int:
+        stamp = now_iso()
+        return self._insert(
+            "INSERT INTO chat_sessions (project_id, language, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (project_id, language, stamp, stamp),
+        )
+
+    def get_chat_session(self, session_id: int) -> ChatSession | None:
+        r = self.conn.execute("SELECT * FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
+        return self._row_to_chat_session(r) if r else None
+
+    def latest_chat_session(self, project_id: int) -> ChatSession | None:
+        r = self.conn.execute(
+            "SELECT * FROM chat_sessions WHERE project_id = ? ORDER BY id DESC LIMIT 1", (project_id,)
+        ).fetchone()
+        return self._row_to_chat_session(r) if r else None
+
+    def list_chat_sessions(self, project_id: int) -> list[ChatSession]:
+        rows = self.conn.execute(
+            "SELECT * FROM chat_sessions WHERE project_id = ? ORDER BY id", (project_id,)
+        ).fetchall()
+        return [self._row_to_chat_session(r) for r in rows]
+
+    def touch_chat_session(self, session_id: int, language: str | None = None) -> None:
+        if language is None:
+            self._exec("UPDATE chat_sessions SET updated_at = ? WHERE id = ?", (now_iso(), session_id))
+        else:
+            self._exec("UPDATE chat_sessions SET language = ?, updated_at = ? WHERE id = ?",
+                       (language, now_iso(), session_id))
+
+    def _row_to_chat_message(self, r: sqlite3.Row) -> ChatMessage:
+        return ChatMessage(
+            id=r["id"], session_id=r["session_id"], role=r["role"], content=r["content"],
+            created_at=r["created_at"], meta=json.loads(r["meta"]),
+        )
+
+    def add_chat_message(self, session_id: int, role: str, content: str, meta: dict | None = None) -> int:
+        return self._insert(
+            "INSERT INTO chat_messages (session_id, role, content, created_at, meta) VALUES (?, ?, ?, ?, ?)",
+            (session_id, role, content, now_iso(), json.dumps(meta or {}, ensure_ascii=False)),
+        )
+
+    def list_chat_messages(self, session_id: int, limit: int | None = None) -> list[ChatMessage]:
+        if limit is None:
+            rows = self.conn.execute(
+                "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id", (session_id,)
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM (SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?) "
+                "ORDER BY id", (session_id, limit)
+            ).fetchall()
+        return [self._row_to_chat_message(r) for r in rows]
 
     # ---- autorisations permanentes (mode autorise)
     def _row_to_grant(self, r: sqlite3.Row) -> StandingGrant:

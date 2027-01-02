@@ -1,0 +1,43 @@
+v0.13 (2027-01-02) — mode chat multilingue, et cout inconnu qui bloque.
+Redouane : "discuter avec l'outil dans n'importe quelle langue, comme il
+me parle, et que la conversation puisse creer une mission". Meme jour,
+decision sur les prix : "on avertit une fois et on attend une approbation
+pour continuer".
+
+Appris (intelligence/chat.py) :
+- Le modele ne decide rien. Il repond dans la langue du dernier message
+  et propose AU PLUS une action par tour : objectif, contrainte, tache,
+  plan, mission, demande d'autorisation, arret. Une proposition n'est
+  jamais executee dans le tour : elle attend chat-confirm. chat-cancel
+  la jette.
+- Verbes refuses avant le CORE, avec la commande a taper a la place :
+  valider une tache, decider une autorisation, changer de mode, changer
+  le budget, lever l'arret, accepter un plan, creer une autorisation
+  permanente. Un modele mal cadre ne peut pas desserrer une regle.
+- Le plan propose depuis le chat reste EN ATTENTE : plan-accept reste
+  la decision de l'utilisateur. La mission creee depuis le chat reste
+  "prete" : mission-run (permission + budget) reste un acte separe.
+- Conversations et messages sont en base (chat_sessions, chat_messages),
+  langue memorisee par conversation, historique borne a 12 tours dans
+  le contexte envoye au modele.
+
+Appris (core/commander.py, ensure_known_cost) :
+- Prix non configures = cout inconnu, pas cout nul. AI_COMMANDER_PRICE_IN
+  et _OUT doivent etre TOUS DEUX renseignes ; un seul prix donne un cout
+  partiel, donc inconnu.
+- Premiere action facturee : un avertissement, une autorisation
+  "cout_inconnu" demandee, et rien ne part. Les fois suivantes : blocage
+  silencieux, sans repeter l'avertissement ni recreer la demande.
+- Approbation explicite = auth-decide <id> approve, comme toute
+  autorisation. Un refus bloque sans reavertir.
+- Couvert : planification, chat, missions d'un producteur "llm". Non
+  couvert : producteur simule, kiro, muse (cout declare, donc connu) et
+  modele factice (offline, cout 0 reel).
+
+Tests : 190 -> 217/217 verts (18 chat, 9 couts). Les 2 echecs connus
+(test_external_tools, fixture PDF ORBIS absente) restent, inchanges.
+Limite : le chat ne repond pas hors ligne, il faut une cle (ou un
+producteur LLM). Le chat ne remplace pas la validation : il la rend
+seulement plus facile a demander.
+Prochaine lecon : l'API HTTP puis l'app Android, seulement apres
+decision sur l'hebergement (tailnet prive ou proxy public).

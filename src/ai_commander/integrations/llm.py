@@ -29,6 +29,7 @@ class LLMClient(Protocol):
 class AnthropicClient:
     URL = "https://api.anthropic.com/v1/messages"
     VERSION = "2023-06-01"
+    offline = False  # appel facture par le fournisseur
 
     def __init__(self, api_key: str | None = None, model: str | None = None, timeout: int = 120):
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
@@ -74,6 +75,7 @@ class GeminiClient:
     """
 
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    offline = False  # appel facture par le fournisseur (meme via l'aide Muse)
     MUSE_HELPER = os.path.expanduser(
         "~/workspace/custom-connectors/custom.gemini/bin/gemini.py")
 
@@ -147,8 +149,9 @@ def make_client() -> LLMClient:
 class FakeLLM:
     """Modele factice pour les tests et le demonstrateur (aucun appel reseau)."""
 
-    def __init__(self, responses: list[str] | Callable[[str, str], str]):
+    def __init__(self, responses: list[str] | Callable[[str, str], str], offline: bool = True):
         self.responses = responses
+        self.offline = offline  # par defaut : aucun appel reseau, aucun cout
         self.calls: list[tuple[str, str]] = []
 
     def complete(self, system: str, user: str, max_tokens: int = 2000) -> LLMResponse:
@@ -160,6 +163,14 @@ class FakeLLM:
                 raise LLMError("FakeLLM : plus de reponse prevue")
             text = self.responses.pop(0)
         return LLMResponse(text, tokens_in=len(user.split()), tokens_out=len(text.split()), estimated=True)
+
+
+def is_billable(client: LLMClient) -> bool:
+    """Vrai si l'appel peut couter de l'argent chez un fournisseur.
+
+    Un modele factice (tests, demonstrateur) ne coute rien : le cout est connu, il vaut 0.
+    """
+    return not getattr(client, "offline", False)
 
 
 def cost_of(response: LLMResponse) -> float:

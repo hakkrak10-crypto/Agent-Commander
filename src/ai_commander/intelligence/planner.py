@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import PlanError
 from ai_commander.core.models import Task
-from ai_commander.integrations.llm import LLMClient, cost_of
+from ai_commander.integrations.llm import LLMClient, cost_of, is_billable
 
 MAX_TASKS = 15
 MAX_CRITERIA = 8
@@ -106,6 +106,8 @@ def _setting_key(project_id: int) -> str:
 def propose_plan(llm: LLMClient, commander: Commander, project_id: int) -> Plan:
     """Demande un plan au LLM, le valide et le garde EN ATTENTE de validation."""
     commander.ensure_running()
+    if is_billable(llm):
+        commander.ensure_known_cost(project_id, "planification par le LLM")
     prompt = _project_prompt(commander, project_id)
     response = llm.complete(PLAN_SYSTEM, prompt, max_tokens=3000)
     commander.store.add_usage(

@@ -1,4 +1,4 @@
-# AI COMMANDER - v0.12
+# AI COMMANDER - v0.13
 
 Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib), avec une seule dependance externe : pypdf (lecture PDF).
 
@@ -10,7 +10,7 @@ Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque stan
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 190 tests
+    uv run python -m unittest discover -s tests -t . -v      # 217 tests
     uv run commander demo                                    # chaine complete sans cle API
 
 ## Arborescence du projet
@@ -24,10 +24,10 @@ Le depot, a la racine :
     |-- .env.example                         modele de configuration (cles, modele, prix, chemins)
     |-- .gitignore                           ce qui ne doit pas etre pousse (.env, base, dossier d'execution)
     |-- LICENSE                              licence du depot
-    |-- NOTES-v0.4.txt ... NOTES-v0.12.txt   notes de version : ce qui a ete appris a chaque etape
+    |-- NOTES-v0.4.txt ... NOTES-v0.13.txt   notes de version : ce qui a ete appris a chaque etape
     |-- docs/                                la documentation longue
     |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
-    |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.12
+    |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.13
     |   `-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
     |-- scripts/                             reserve (vide, un .gitkeep)
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
@@ -45,6 +45,7 @@ Le code :
     |   `-- errors.py                  erreurs metier (permission, budget, arret, limite de tentatives...)
     |-- intelligence/                  ce qui propose et ce qui verifie
     |   |-- planner.py                 plan propose par un LLM : validation stricte, garde en attente
+    |   |-- chat.py                    mode conversation : repond dans ta langue, propose, ne decide rien
     |   |-- evaluation.py              controle des livrables par criteres, jamais « certifie »
     |   |-- reporting.py               bilan honnete : demande, envoye, retourne, controle, valide, reste
     |   |-- context_engine.py          contexte emotionnel isole : indices de ton seulement
@@ -75,7 +76,7 @@ Le code :
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 48 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 53 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -131,6 +132,29 @@ Les secrets (cles, mots de passe) sont refuses. Les lecons strategiques s'ajoute
     commander context-correct 5 neutre            # corriger ou supprimer un indice
 
 Indices prudents avec niveau de confiance, memorises 4 h par defaut (24 h au plus), sans citer le message. Ne change jamais permissions, modes ni controles.
+
+## Mode chat (n'importe quelle langue)
+
+    commander chat 1 "je veux une app pour apprendre les lettres"   # un tour
+    commander chat 1                                                # conversation interactive
+    commander chat-confirm 1 ; commander chat-cancel 1              # appliquer ou jeter la proposition
+    commander chat-sessions 1 ; commander chat-show 1               # conversations et historique
+
+Tu parles normalement, dans ta langue (francais, arabe, darija, amazigh, anglais...) : la reponse
+arrive dans la meme langue. La conversation voit le projet, ses taches, ses producteurs, ses
+autorisations, son budget, son mode et la memoire pertinente.
+
+Ce qu'elle peut proposer : ajouter un objectif, une contrainte, une tache, demander un plan,
+creer une mission, demander une autorisation, arreter tout. Une proposition n'est JAMAIS executee
+dans le tour : elle attend `chat-confirm`. `chat-cancel` la jette.
+
+Ce qu'elle ne peut jamais faire, meme si tu le demandes : valider une tache, approuver ou refuser
+une autorisation, changer de mode, changer le budget, lever l'arret d'urgence, accepter un plan,
+creer une autorisation permanente. Ces verbes sont refuses avant d'atteindre le CORE, et la
+commande a taper t'est donnee a la place.
+
+Chaque tour appelle le modele : si les prix ne sont pas renseignes dans `.env`, la regle
+`cout_inconnu` s'applique (un avertissement, puis blocage jusqu'a ton approbation).
 
 ## Criteres d'acceptation
 
@@ -270,6 +294,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 |---|---|---|
 | Refus par defaut | toute action protegee | sans decision explicite (ou autorisation permanente active en mode autorise), l'action est refusee et journalisee |
 | Budget | avant chaque envoi | depense + cout estime au-dessus du budget : refus, journal, rien ne part |
+| Prix non configures | toute action facturee (plan, chat, producteur `llm`) | un avertissement unique, puis blocage jusqu'a approbation explicite : rien ne demarre sur un cout inconnu |
 | Limite de tentatives | missions et corrections | 3 essais, puis mission « bloquee » et lecon enregistree |
 | Arret d'urgence | missions, commandes, attente d'un producteur | `stop` bloque tout depart et interrompt l'attente ; `resume` leve l'arret |
 | Memoire sans secrets | toute ecriture en memoire | motifs de cles, jetons et mots de passe refuses ; 2000 caracteres au plus ; lecon apprise seulement apres correction ou blocage |
@@ -315,6 +340,7 @@ Ordre de decision pour une action protegee :
 |---|---|---|
 | `envoyer_mission:<producteur>` | envoyer une mission a ce producteur | `<producteur>` est le nom declare (`muse`, `kiro`...) ; `envoyer_mission:*` couvre tous les producteurs |
 | `executer_commande` | lancer une commande dans le bac a sable | utilisee par le critere `executer_ok` |
+| `cout_inconnu` | une action facturee quand les prix ne sont pas renseignes | demandee une seule fois ; sans approbation explicite, rien ne demarre |
 
 ### Etats d'une tache
 
@@ -442,6 +468,11 @@ Contexte, bilan, demonstration :
 
 | Commande | Ce qu'elle fait |
 |---|---|
+| `chat <projet> [message] [--session] [--new]` | conversation dans ta langue ; sans message : mode interactif |
+| `chat-confirm <conversation>` | applique la proposition en attente |
+| `chat-cancel <conversation>` | jette la proposition en attente |
+| `chat-show <conversation>` | historique d'une conversation |
+| `chat-sessions <projet>` | liste les conversations du projet |
 | `context <texte> [--project] [--no-save]` | indices de ton prudents, sans toucher aux permissions |
 | `context-correct <element> <etat>` | corrige ou supprime un indice |
 | `bilan <projet> [--court]` | bilan honnete : ce qui est fait, ce qui reste, ce qui bloque |
@@ -457,8 +488,8 @@ Contexte, bilan, demonstration :
 - Une evaluation ne prouve pas la qualite. Elle verifie des criteres explicites ; tout le reste est signale comme jugement humain, et aucun statut ne dit « certifie ».
 - Le rappel de memoire n'utilise pas d'embeddings (aucune dependance) : mots communs, projet, recence, fiabilite. Il peut manquer un element pertinent. L'archivage ne produit pas de resume automatique.
 - Le contexte emotionnel est un lexique francais : il se trompe, ne comprend pas les formulations negatives, et ne change que le ton et le detail.
-- Les couts LLM restent a 0 tant que les prix ne sont pas renseignes dans `.env`, et les tokens peuvent etre des estimations (nombre de mots), signalees comme telles. Le cout Kiro n'est pas expose par son CLI.
+- Les prix ne sont pas devines : tant que `AI_COMMANDER_PRICE_IN` et `AI_COMMANDER_PRICE_OUT` ne sont pas renseignes dans `.env`, le cout d'une action facturee est inconnu. Un avertissement unique est ecrit, puis l'action est bloquee jusqu'a une approbation explicite (`cout_inconnu`). Les tokens peuvent etre des estimations (nombre de mots), signalees comme telles. Le cout Kiro n'est pas expose par son CLI.
 - Sans ta validation, rien n'est valide : une tache peut rester indefiniment « a verifier ».
 - Le serveur local n'a ni authentification, ni HTTPS, ni file d'attente, ni multi-utilisateur ; il n'ecoute que sur 127.0.0.1 et perd les inventaires au redemarrage.
 - Il ne genere pas de video IA. La generation video de Muse est bloquee pour ce compte et cette region (verifie le 2026-12-12, reteste les 2026-12-19 et 2026-12-23) : il sait briefer, tenter une fois, refuser de mentir et proposer une alternative, pas livrer un clip tout seul.
-- Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).
+- Il n'y a pas d'automatisation planifiee, pas de repartition de charge, pas de FastAPI, pas de PostgreSQL, pas d'interface web ni d'API HTTP, pas d'app mobile : le mode chat vit dans le terminal. C'est une decision, pas un oubli (voir `docs/ROADMAP.md`).
