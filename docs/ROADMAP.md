@@ -4,5 +4,4 @@
 2. Provoquer un vrai echec avec un vrai producteur (critere impossible) pour tester `correct` et `autopilot`.
 3. Isolation forte de Kiro et de l'execution de code long (compte dedie ou conteneur) si les missions s'allongent.
 4. Prix reels dans `.env` (AI_COMMANDER_PRICE_IN / _OUT) pour des couts LLM reels.
-5. Plus tard, seulement si le besoin apparait : automatisation planifiee, repartition de charge, interface.
-   (FastAPI, PostgreSQL, modes Entreprise et interface web ne sont pas necessaires : decision de l'utilisateur.)
+5. Interface : une page mobile installable existe depuis la v0.13 (`interfaces/server/static`, API HTTP dans `interfaces/server/api.py`, voir `docs/API-HTTP.md`). FastAPI et PostgreSQL restent inutiles : decision de l'utilisateur.

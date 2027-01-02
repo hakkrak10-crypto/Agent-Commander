@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI COMMANDER</title>
+<meta name="theme-color" content="#1a56db">
+<meta name="description" content="AI COMMANDER : état des projets, missions et validation des tâches depuis le téléphone.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="entete">
+  <div class="marque">
+    <span class="logo" aria-hidden="true">AC</span>
+    <div class="titres">
+      <h1>AI COMMANDER</h1>
+      <p class="sous-titre" id="sous-titre">API</p>
+    </div>
+  </div>
+  <nav id="nav" class="nav" hidden aria-label="Sections">
+    <button type="button" data-vue="file">File d'attente<span id="compteur-file" class="compteur" hidden></span></button>
+    <button type="button" data-vue="projets">Projets</button>
+    <button type="button" data-vue="reglages">Réglages</button>
+  </nav>
+</header>
+
+<div id="bandeau" class="bandeau" role="status" aria-live="polite" hidden></div>
+
+<main id="principal">
+  <section id="vue-connexion" class="vue">
+    <form id="form-connexion" class="carte">
+      <h2>Connexion</h2>
+      <p class="aide">Colle le jeton créé sur le serveur. Il reste sur cet appareil et n'est jamais affiché en clair ensuite.</p>
+      <label for="jeton">Jeton d'accès</label>
+      <input id="jeton" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+      <button type="submit" class="principal">Se connecter</button>
+      <p id="erreur-connexion" class="erreur" hidden></p>
+    </form>
+  </section>
+
+  <section id="vue-file" class="vue" hidden></section>
+  <section id="vue-projets" class="vue" hidden></section>
+  <section id="vue-projet" class="vue" hidden></section>
+  <section id="vue-reglages" class="vue" hidden></section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

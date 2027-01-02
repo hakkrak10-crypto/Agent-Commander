@@ -28,7 +28,8 @@ Le depot, a la racine :
     |-- docs/                                la documentation longue
     |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
     |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.12
-    |   `-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
+    |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
+    |   `-- API-HTTP.md                      API HTTP v0.13 : jeton, proxy public, page mobile
     |-- scripts/                             reserve (vide, un .gitkeep)
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
     |-- src/ai_commander/                    le code (detail ci-dessous)
@@ -77,8 +78,13 @@ Le code :
         |-- cli/                       la ligne de commande
         |   |-- main.py                la commande « commander » et ses 48 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
-        `-- server/                    le serveur de test local
+        `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
+            |-- api.py                 API HTTP v0.13 : routes JSON, jeton, jobs (docs/API-HTTP.md)
+            |-- auth.py                jetons haches, scopes read / run
+            |-- jobs.py                file de travaux, worker unique, cle d'idempotence
+            |-- serializers.py         objets du coeur -> JSON
+            |-- static/                page mobile installable (HTML, CSS, JS, manifeste, icones)
             |-- __main__.py            lancement par python -m ai_commander.interfaces.server
             `-- __init__.py            exports du serveur
 
