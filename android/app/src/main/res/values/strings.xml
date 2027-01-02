@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Commander</string>
+    <string name="rien_a_valider">Rien a valider</string>
+    <string name="rien_a_valider_aide">Les taches controlees qui attendent ta decision apparaitront ici. C\'est la meme file que sur le serveur.</string>
+    <string name="reessayer">Reessayer</string>
+</resources>
