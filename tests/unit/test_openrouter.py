@@ -361,6 +361,71 @@ class BudgetTests(Base):
         self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
 
 
+class GratuitTests(Base):
+    """Un modele publie a 0 est GRATUIT ; un modele sans prix reste a cout inconnu.
+
+    Les deux ne se confondent jamais : le gratuit ne demande aucune approbation, l'inconnu
+    demande toujours la sienne.
+    """
+
+    def gratuit(self, model_id: str, outils: bool = True) -> dict:
+        return {"model_id": model_id, "provider": "openrouter", "price_in": 0.0,
+                "price_out": 0.0, "supports_tools": outils, "free": True}
+
+    def test_un_modele_gratuit_ne_demande_aucune_approbation(self):
+        self.cache_prices([self.gratuit("z-ai/glm-5.3")])
+        self.cmd.choose_model_for_task(self.tache("gratuite"), "z-ai/glm-5.3")
+        self.assertTrue(self.cmd.prices_known("z-ai/glm-5.3"))
+        self.assertTrue(mc.is_free(self.store, "z-ai/glm-5.3"))
+        self.envoyer(1)                                   # aucune CostUnknown
+        self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
+        usage = self.store.usage_by_producer(self.p.id)[0]
+        self.assertEqual((usage["cout"], usage["couts_inconnus"]), (0.0, 0))
+        self.assertEqual(cost_label(usage), "0.0000")      # un vrai 0, pas un cout inconnu
+        self.assertEqual([a for a in self.store.list_authorizations(self.p.id)
+                          if a.action == "cout_inconnu"], [])
+
+    def test_un_modele_sans_prix_reste_a_cout_inconnu(self):
+        self.cache_prices([self.prix("z-ai/glm-5.3")])     # un autre modele a des prix
+        self.cmd.choose_model_for_task(self.tache("inconnue"), "anthropic/claude-sonnet-5.6")
+        self.assertFalse(mc.is_free(self.store, "anthropic/claude-sonnet-5.6"))
+        with self.assertRaises(CostUnknown):
+            self.envoyer(1)
+        self.assertEqual(self.counter["n"], 0)
+
+    def test_l_affichage_distingue_gratuit_et_inconnu(self):
+        self.cache_prices([self.gratuit("z-ai/glm-5.3")])
+        listing = render_models(SimpleNamespace(store=self.store))
+        ligne = [l for l in listing.splitlines()
+                 if "z-ai/glm-5.3" in l and i18n.t("modeles_marque_defaut") in l]
+        self.assertTrue(ligne and i18n.t("modeles_marque_gratuit").strip() in ligne[0], listing)
+        self.cmd.choose_model_for_project(self.p.id, "z-ai/glm-5.3")
+        texte = "\n".join(render_selection(SimpleNamespace(store=self.store), self.p.id))
+        self.assertIn(i18n.t("modele_prix_gratuit")[:20], texte)
+        self.assertNotIn(i18n.t("modele_prix_aucun")[:20], texte)
+
+        autre = [l for l in listing.splitlines()
+                 if "anthropic/claude-sonnet-5.6" in l]
+        self.assertTrue(autre and i18n.t("modeles_marque_gratuit").strip() not in autre[0])
+
+    def test_la_limite_de_debit_des_gratuits_est_dite(self):
+        base, stop, _ = serve({}, {CHEMIN: json_route({"error": "free-models-per-day"}, status=429)})
+        self.addCleanup(stop)
+        with self.assertRaises(LLMError) as ctx:
+            OpenRouterClient(api_key=CLE, model="z-ai/glm-5.3",
+                             url=base + CHEMIN).complete("SYS", "USER")
+        message = str(ctx.exception)
+        self.assertIn("limite de debit", message)
+        self.assertIn("50", message)
+        self.assertNotIn(CLE, message)
+
+    def test_un_modele_gratuit_reste_appelable_avec_ses_outils(self):
+        self.cache_prices([self.gratuit("z-ai/glm-5.3", outils=True)])
+        self.cmd.choose_model_for_task(self.tache("outils", "outils"), "z-ai/glm-5.3")
+        self.envoyer(1)
+        self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
+
+
 class ModelesEnregistresTests(Base):
     """Un modele declare a la main se choisit et s'appelle comme ceux de l'instantane."""
 

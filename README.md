@@ -205,9 +205,14 @@ ses protections (SSRF, redirections, taille, duree). La lecture est explicite, j
 
 Les prix sont convertis en prix par million de jetons (entree et sortie) et alimentent la table
 utilisee par le calcul de cout : `Commander.current_prices()` renvoie les prix du modele choisi
-quand ils sont en cache, sinon ceux de `.env`. Un modele sans prix reste a cout inconnu : la regle
-du cout inconnu s'applique sans changement, et un prix a 0 n'est jamais enregistre (0 veut dire
-« non renseigne », pas « gratuit »).
+quand ils sont en cache, sinon ceux de `.env`.
+
+Gratuit et inconnu ne se confondent jamais. Un modele que le fournisseur publie a 0 est **gratuit** :
+c'est un prix connu, il est marque comme tel (colonne `free`), il s'affiche « gratuit », et il ne
+declenche pas l'approbation du cout inconnu. Un modele sans prix publie reste a **cout inconnu** :
+la regle du cout inconnu s'applique avant l'appel. Un modele sans prix n'est jamais suppose gratuit.
+Les modeles gratuits d'OpenRouter sont limites en debit (de l'ordre de 50 requetes par jour sans
+credit achete) : une reponse 429 le dit clairement au lieu d'echouer en silence.
 
 ## Orchestrateur multi-modeles
 
@@ -610,7 +615,7 @@ Modeles et prix :
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `modeles [--fournisseur <nom>] [--outils]` | liste les fournisseurs et leurs modeles (instantane), marque le defaut et le choix, montre les prix deja en cache ; `--outils` ne garde que les modeles dont les outils sont etablis |
+| `modeles [--fournisseur <nom>] [--outils]` | liste les fournisseurs et leurs modeles (instantane), marque le defaut, le choix, « gratuit » et les prix deja en cache ; `--outils` ne garde que les modeles dont les outils sont etablis |
 | `modele-choisir <id> [--outils]` | choisit le modele global ; un identifiant inconnu est refuse avec les proches |
 | `modele-projet <projet> <id> [--aucun] [--outils]` | modele d'un projet : les taches sans choix propre l'utilisent |
 | `modele-tache <tache> <id> [--aucun] [--outils]` | modele d'une tache : il l'emporte sur le projet |

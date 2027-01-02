@@ -656,6 +656,17 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "modeles_marque_sans_prix": {"fr": " [prix inconnu]", "en": " [price unknown]", "ar": " [السعر غير معروف]"},
     "modeles_marque_outils": {"fr": " [outils]", "en": " [tools]", "ar": " [أدوات]"},
+    "modeles_marque_gratuit": {"fr": " [gratuit]", "en": " [free]", "ar": " [مجاني]"},
+    "modeles_prix_gratuit_ligne": {
+        "fr": "  {modele} : gratuit (publie a 0 par le fournisseur){outils}",
+        "en": "  {modele} : free (published at 0 by the provider){outils}",
+        "ar": "  {modele} : مجاني (منشور بسعر 0 من المزوّد){outils}",
+    },
+    "modele_prix_gratuit": {
+        "fr": "Prix : gratuit (le fournisseur publie ce modele a 0). Son cout est connu : 0.",
+        "en": "Price: free (the provider publishes this model at 0). Its cost is known: 0.",
+        "ar": "السعر: مجاني (ينشر المزوّد هذا النموذج بسعر 0). تكلفته معروفة: 0.",
+    },
     "modeles_aucun_choisi": {
         "fr": "Aucun modele choisi : les prix de .env servent au calcul de cout.",
         "en": "No model selected: the .env prices are used for cost.",
@@ -667,12 +678,12 @@ CATALOG: dict[str, dict[str, str]] = {
         "ar": "النموذج المختار: {modele} ({fournisseur}).",
     },
     "modeles_rafraichis": {
-        "fr": "Prix recuperes : {priced} modeles avec prix, {sans_prix} sans prix, {hors} hors de "
-              "l'instantane. Date : {date}.",
-        "en": "Prices fetched: {priced} models with a price, {sans_prix} without, {hors} outside the "
-              "snapshot. Date: {date}.",
-        "ar": "الأسعار المُسترجعة: {priced} نموذجاً بسعر، {sans_prix} بلا سعر، {hors} خارج النسخة. "
-              "التاريخ: {date}.",
+        "fr": "Prix recuperes : {priced} modeles avec prix (dont {gratuits} gratuits), "
+              "{sans_prix} sans prix, {hors} hors de l'instantane. Date : {date}.",
+        "en": "Prices fetched: {priced} models with a price (of which {gratuits} free), "
+              "{sans_prix} without, {hors} outside the snapshot. Date: {date}.",
+        "ar": "الأسعار المُسترجعة: {priced} نموذجاً بسعر (منها {gratuits} مجاني)، {sans_prix} بلا سعر، "
+              "{hors} خارج النسخة. التاريخ: {date}.",
     },
     "modeles_prix_resume": {
         "fr": "Prix en cache : {n} modeles, recuperes le {date} ({source}).",

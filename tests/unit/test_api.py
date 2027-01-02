@@ -475,6 +475,26 @@ class ModelesApiTests(ApiTestBase):
         self.assertIsNone(autre["prix_entree"])
         self.assertEqual(charge["effectif"]["portee"], "defaut")
 
+    def test_un_modele_gratuit_est_annonce_comme_gratuit(self):
+        store = ProjectStore(self.db)
+        try:
+            store.replace_model_prices(
+                [{"model_id": "z-ai/glm-5.3", "provider": "openrouter", "price_in": 0.0,
+                  "price_out": 0.0, "supports_tools": True, "free": True}],
+                fetched_at="2027-01-02T12:00:00+00:00", source="https://openrouter.ai/api/v1/models")
+        finally:
+            store.close()
+        statut, charge = self.json("GET", f"/api/v1/models?projet_id={self.projet.id}")
+        self.assertEqual(statut, 200)
+        par_id = {m["id"]: m for m in charge["modeles"]}
+        self.assertTrue(par_id["z-ai/glm-5.3"]["gratuit"])
+        self.assertTrue(par_id["z-ai/glm-5.3"]["prix_connu"])
+        self.assertEqual((par_id["z-ai/glm-5.3"]["prix_entree"],
+                          par_id["z-ai/glm-5.3"]["prix_sortie"]), (0.0, 0.0))
+        autre = [m for m in charge["modeles"] if m["id"] != "z-ai/glm-5.3"][0]
+        self.assertFalse(autre["gratuit"])
+        self.assertFalse(autre["prix_connu"])
+
     def test_choisir_le_modele_d_un_projet_est_journalise_et_renvoie_le_prix(self):
         self.cache_prix()
         statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",

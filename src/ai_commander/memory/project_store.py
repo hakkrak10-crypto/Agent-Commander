@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS model_prices (
     price_in REAL NOT NULL,
     price_out REAL NOT NULL,
     supports_tools INTEGER NOT NULL DEFAULT 0,
+    free INTEGER NOT NULL DEFAULT 0,
     fetched_at TEXT NOT NULL,
     source TEXT NOT NULL
 );
@@ -198,6 +199,9 @@ class ProjectStore:
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
+        if not pending and "model_prices" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
+            pending = "free" not in cols
         if not pending and "usage_log" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
             pending = not {"tokens_estimated", "cost_unknown"} <= cols
@@ -228,6 +232,9 @@ class ProjectStore:
             self.conn.execute("ALTER TABLE usage_log ADD COLUMN tokens_estimated INTEGER NOT NULL DEFAULT 0")
         if "cost_unknown" not in cols:
             self.conn.execute("ALTER TABLE usage_log ADD COLUMN cost_unknown INTEGER NOT NULL DEFAULT 0")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
+        if "free" not in cols:
+            self.conn.execute("ALTER TABLE model_prices ADD COLUMN free INTEGER NOT NULL DEFAULT 0")
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
         if "revoked_at" not in cols:
             self.conn.execute("ALTER TABLE authorizations ADD COLUMN revoked_at TEXT")
@@ -266,17 +273,22 @@ class ProjectStore:
     # ---- prix des modeles (cache local du catalogue)
     def replace_model_prices(self, rows: list[dict], fetched_at: str, source: str) -> int:
         """Remplace la table de prix en une transaction : tout ou rien, jamais un melange
-        de deux lectures. Chaque ligne : model_id, provider, price_in, price_out, supports_tools."""
+        de deux lectures. Chaque ligne : model_id, provider, price_in, price_out,
+        supports_tools, free.
+
+        `free` est un fait distinct d'un prix : un modele publie a 0 est gratuit, un modele sans
+        prix n'a pas de ligne du tout. Les deux ne se confondent jamais.
+        """
         values = [
             (row["model_id"], row.get("provider", ""), float(row["price_in"]), float(row["price_out"]),
-             1 if row.get("supports_tools") else 0, fetched_at, source)
+             1 if row.get("supports_tools") else 0, 1 if row.get("free") else 0, fetched_at, source)
             for row in rows
         ]
         with self.conn:
             self.conn.execute("DELETE FROM model_prices")
             self.conn.executemany(
                 "INSERT INTO model_prices (model_id, provider, price_in, price_out, supports_tools,"
-                " fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)", values)
+                " free, fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
         return len(values)
 
     # ---- modeles enregistres a la main (hors instantane)

@@ -46,8 +46,11 @@
   choix. Il s'applique au producteur « llm », a la planification et a la discussion ; les autres
   producteurs (kiro, muse, simule) ne parlent a aucun modele et ne changent pas. Le modele se
   resout au lancement de la mission, pas a sa creation, et le journal enregistre lequel a servi.
-  Le cout se calcule avec les prix en cache de CE modele : un modele sans prix n'emprunte pas ceux
-  de `.env`, la regle du cout inconnu s'applique, et la depense est marquee `cost_unknown` dans
+  Gratuit et inconnu sont deux faits distincts : un prix publie a 0 marque le modele `free`
+  (cout connu, 0, aucune approbation), un prix absent laisse le modele a cout inconnu (la regle
+  s'applique). Aucun des deux ne se deduit de l'autre, et l'API expose `gratuit` separement de
+  `prix_connu`. Le cout se calcule avec les prix en cache de CE modele : un modele sans prix
+  n'emprunte pas ceux de `.env`, la regle du cout inconnu s'applique, et la depense est marquee `cost_unknown` dans
   `usage_log` pour qu'aucun total ne la presente comme un appel gratuit. Avant l'appel, le budget
   est verifie sur une borne haute (entree estimee au nombre de mots du brief et des criteres,
   sortie au plafond `LLMProducer.MAX_TOKENS`), calculee avec les prix du modele resolu : un modele
@@ -63,8 +66,8 @@
   caches en base avec leur date (table `model_prices`). Aucune lecture automatique : le calcul de
   cout ne part jamais sur le reseau. Le modele choisi fixe la base de prix
   (`Commander.current_prices`), `.env` prend le relais quand ce modele n'a pas de prix en cache, et
-  un modele sans prix reste a cout inconnu. Un prix a 0 n'est pas enregistre : ici 0 veut dire
-  « non renseigne ».
+  un modele sans prix reste a cout inconnu. Un prix publie a 0 est enregistre comme gratuit
+  (`free`), distinct d'un prix absent.
 - Langue : les messages de la CLI passent par `i18n.t()` et suivent la langue de la conversation
   en cours (`i18n.resolve_language`), francais par defaut. Le CORE leve ses erreurs traduites au
   moment du `raise`, jamais dans un stockage : les faits enregistres restent en francais.

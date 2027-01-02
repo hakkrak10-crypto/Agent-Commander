@@ -704,6 +704,7 @@ const PORTEES = {
 };
 
 function prixModele(modele) {
+  if (modele && modele.gratuit) return "gratuit";
   if (!modele || !modele.prix_connu) return "coût inconnu";
   return montant(modele.prix_entree) + " / " + montant(modele.prix_sortie) + " par million";
 }

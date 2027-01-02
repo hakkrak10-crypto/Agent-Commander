@@ -335,6 +335,8 @@ def cost_label(row: dict) -> str:
 def price_line(row: dict) -> str:
     """Une ligne de prix : modele, entree / sortie par million, support des outils."""
     outils = i18n.t("modeles_marque_outils") if row["supports_tools"] else ""
+    if row["free"]:
+        return i18n.t("modeles_prix_gratuit_ligne", modele=row["model_id"], outils=outils)
     return i18n.t("modeles_prix_ligne", modele=row["model_id"], entree=f"{row['price_in']:g}",
                   sortie=f"{row['price_out']:g}", outils=outils)
 
@@ -366,7 +368,9 @@ def render_selection(ctx: Context, project_id: int | None = None,
     prices = model_catalog.prices_for(ctx.store, model_id)
     row = ctx.store.get_model_price(model_id)
     declared = ctx.store.get_custom_model(model_id)
-    if prices and declared is not None:
+    if model_catalog.is_free(ctx.store, model_id):
+        lignes.append(i18n.t("modele_prix_gratuit"))
+    elif prices and declared is not None:
         lignes.append(i18n.t("modele_prix_enregistre", entree=f"{prices[0]:g}",
                              sortie=f"{prices[1]:g}", date=declared["created_at"][:10]))
     elif prices and row:
@@ -404,11 +408,13 @@ def render_models(ctx: Context, fournisseur: str | None = None, outils: bool = F
             if entry.id == chosen:
                 marques += i18n.t("modeles_marque_choisi")
             row = ctx.store.get_model_price(entry.id)
-            if row and row["price_in"] > 0 and row["price_out"] > 0:
+            if row and row["free"]:
+                marques += i18n.t("modeles_marque_gratuit")
+            elif row and row["price_in"] > 0 and row["price_out"] > 0:
                 marques += i18n.t("modeles_marque_prix", entree=f"{row['price_in']:g}",
                                   sortie=f"{row['price_out']:g}", date=row["fetched_at"][:10])
-                if row["supports_tools"]:
-                    marques += i18n.t("modeles_marque_outils")
+            if row and row["supports_tools"]:
+                marques += i18n.t("modeles_marque_outils")
             lignes.append(i18n.t("modeles_ligne", id=entry.id, marques=marques))
     enregistres = model_catalog.registered(ctx.store)
     if outils:
@@ -647,7 +653,7 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
     elif cmd == "modeles-rafraichir":
         r = model_catalog.refresh_prices(store, ctx.web, args.project_id)
         print(i18n.t("modeles_rafraichis", priced=r["priced"], sans_prix=r["sans_prix"],
-                     hors=r["hors_instantane"], date=r["date"]))
+                     gratuits=r["gratuits"], hors=r["hors_instantane"], date=r["date"]))
     elif cmd == "thumbnail":
         ctx.commander.ensure_running()
         brief = thumbnail_module.ThumbnailBrief(

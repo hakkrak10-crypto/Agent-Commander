@@ -181,11 +181,13 @@ def modele(store, model_id: str, fournisseur: str, defaut: bool = False, choisi:
     « cout inconnu », jamais afficher 0.
     """
     prices = model_catalog.prices_for(store, model_id)
+    gratuit = model_catalog.is_free(store, model_id)
     return {"id": model_id, "fournisseur": fournisseur, "defaut": defaut, "choisi": choisi,
             "source": source,
             "prix_entree": prices[0] if prices else None,
             "prix_sortie": prices[1] if prices else None,
             "prix_connu": prices is not None,
+            "gratuit": gratuit,
             "outils": model_catalog.tools_support(store, model_id)}
 
 

@@ -108,11 +108,13 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(rows["z-ai/glm-5.3"]["supports_tools"])
         self.assertFalse(rows["anthropic/claude-sonnet-5.6"]["supports_tools"])
 
-    def test_un_prix_nul_n_est_pas_un_prix(self):
+    def test_un_prix_publie_a_zero_est_gratuit_et_un_prix_absent_est_inconnu(self):
         rows = {r["model_id"]: r for r in mc.parse_openrouter(json.dumps(PAYLOAD).encode())}
-        self.assertIsNone(rows["gratuit/modele:free"]["price_in"])     # 0 = non renseigne
-        self.assertIsNone(rows["gratuit/modele:free"]["price_out"])
-        self.assertIsNone(rows["sans/prix"]["price_in"])
+        self.assertEqual(rows["gratuit/modele:free"]["price_in"], 0.0)   # 0 publie = gratuit
+        self.assertEqual(rows["gratuit/modele:free"]["price_out"], 0.0)
+        self.assertTrue(rows["gratuit/modele:free"]["free"])
+        self.assertIsNone(rows["sans/prix"]["price_in"])                 # absent = inconnu
+        self.assertFalse(rows["sans/prix"]["free"])
 
     def test_une_reponse_inexploitable_est_refusee(self):
         for payload in (b"<html>non</html>", b"{}", json.dumps({"data": []}).encode()):
@@ -145,7 +147,8 @@ class RefreshTests(unittest.TestCase):
     def test_les_prix_sont_caches_avec_leur_date(self):
         report = mc.refresh_prices(self.store, self.gateway(), self.p.id, url=self.url)
         self.assertEqual((report["total"], report["priced"], report["sans_prix"],
-                          report["hors_instantane"]), (5, 3, 2, 1))
+                          report["hors_instantane"]), (5, 4, 1, 2))   # le gratuit est hors instantane
+        self.assertEqual(report["gratuits"], 1)
         self.assertEqual(self.counter["n"], 1)
         row = self.store.get_model_price("z-ai/glm-5.3")
         self.assertAlmostEqual(row["price_in"], 0.6)
@@ -154,7 +157,9 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("+00:00", row["fetched_at"])
         self.assertEqual(self.store.model_prices_fetched_at(), row["fetched_at"])
         self.assertEqual(self.store.get_model_price("hors/instantane")["provider"], mc.PRICE_PROVIDER)
-        self.assertIsNone(self.store.get_model_price("gratuit/modele:free"))
+        gratuit = self.store.get_model_price("gratuit/modele:free")
+        self.assertEqual((gratuit["price_in"], gratuit["free"]), (0.0, 1))   # gratuit, pas inconnu
+        self.assertIsNone(self.store.get_model_price("sans/prix"))
 
     def test_sans_permission_acceder_web_rien_n_est_lu(self):
         with self.assertRaises(PermissionDenied):

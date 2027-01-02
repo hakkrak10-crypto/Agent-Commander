@@ -93,7 +93,7 @@ Lecture (scope `read`) :
 | GET | `/api/v1/projects/{id}/authorizations` | autorisations (lecture seule) |
 | GET | `/api/v1/projects/{id}/grants` | autorisations permanentes |
 | GET | `/api/v1/producers` | producteurs declares |
-| GET | `/api/v1/models?projet_id=&tache_id=` | catalogue de modeles, prix connus, modeles enregistres, modele effectif |
+| GET | `/api/v1/models?projet_id=&tache_id=` | catalogue de modeles, prix connus, `gratuit`, `prix_connu`, modeles enregistres, modele effectif |
 | GET | `/api/v1/missions/{id}` | mission, brief, livrables, evaluations |
 | GET | `/api/v1/jobs`, `/api/v1/jobs/{id}` | travaux et leur etat |
 
@@ -217,6 +217,8 @@ journalise, et renvoie le prix ; rien n'y desserre une autorisation.
   Le contenu se produit sur le serveur.
 - Le plan est en lecture seule depuis le telephone : l'accepter engage le
   projet, cela reste sur le serveur.
+- `gratuit` et `prix_connu` sont deux champs distincts : un modele publie a 0 est gratuit avec un
+  cout connu de 0, un modele sans prix a `prix_connu: false` et passe par l'approbation.
 - Le choix du modele est ouvert depuis le telephone, mais on ne peut pas y
   enregistrer un modele a la main ni recuperer les prix : cela reste sur le
   serveur (`modele-ajouter`, `modele-retirer`, `modeles-rafraichir`).

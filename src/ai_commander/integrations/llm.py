@@ -185,6 +185,11 @@ class OpenRouterClient:
                 payload = resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
+            if exc.code == 429:
+                raise LLMError(
+                    "API OpenRouter : limite de debit atteinte (HTTP 429). Les modeles gratuits "
+                    "sont limites, de l'ordre de 50 requetes par jour sans credit achete. "
+                    f"Reessaie plus tard ou choisis un modele payant. {detail}") from exc
             raise LLMError(f"API OpenRouter : HTTP {exc.code} {detail}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise LLMError(f"API OpenRouter injoignable : {exc}") from exc

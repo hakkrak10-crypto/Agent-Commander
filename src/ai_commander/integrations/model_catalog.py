@@ -342,6 +342,15 @@ def ensure_callable(provider: str, model_id: str) -> None:
     raise CatalogError(i18n.t("err_fournisseur_sans_client", fournisseur=provider, modele=model_id))
 
 
+def is_free(store, model_id: str) -> bool:
+    """Vrai si le fournisseur publie ce modele a 0 (gratuit), faux sinon.
+
+    Un modele sans prix n'est pas gratuit : il n'a pas de ligne, et son cout est inconnu.
+    """
+    row = store.get_model_price(model_id)
+    return bool(row and row["free"])
+
+
 def tools_support(store, model_id: str) -> bool | None:
     """Support des appels d'outils : declare, sinon lu dans les prix en cache, sinon inconnu."""
     custom = store.get_custom_model(model_id)
@@ -365,13 +374,20 @@ def ensure_tools_supported(store, model_id: str) -> None:
 
 # ---- prix reels (API OpenRouter, cache en base)
 def _per_million(value) -> float | None:
-    """Prix par jeton (chaine de l'API) -> prix par million de jetons. None si illisible ou nul."""
+    """Prix par jeton (chaine de l'API) -> prix par million de jetons.
+
+    Un 0 publie par le fournisseur EST un prix : il vaut 0, et le modele est gratuit (marque
+    `free` sur la ligne). Un prix absent ou illisible n'est pas un prix : None, donc cout
+    inconnu. Les deux cas ne se melangent jamais.
+    """
+    if value is None or value == "":
+        return None
     try:
         per_token = float(value)
     except (TypeError, ValueError):
         return None
-    if per_token <= 0:
-        return None   # 0 n'est pas un prix : ici, 0 veut dire « non renseigne »
+    if per_token < 0:
+        return None
     return per_token * 1_000_000
 
 
@@ -393,10 +409,13 @@ def parse_openrouter(payload: bytes | str) -> list[dict]:
             continue
         pricing = item.get("pricing") if isinstance(item.get("pricing"), dict) else {}
         params = item.get("supported_parameters")
+        price_in = _per_million(pricing.get("prompt"))
+        price_out = _per_million(pricing.get("completion"))
         out.append({
             "model_id": model_id,
-            "price_in": _per_million(pricing.get("prompt")),
-            "price_out": _per_million(pricing.get("completion")),
+            "price_in": price_in,
+            "price_out": price_out,
+            "free": price_in == 0.0 and price_out == 0.0,   # publie a 0 des deux cotes
             "supports_tools": isinstance(params, list) and "tools" in params,
         })
     if not out:
@@ -422,6 +441,7 @@ def refresh_prices(store, web, project_id: int, url: str = OPENROUTER_MODELS_URL
     fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     store.replace_model_prices(priced, fetched_at=fetched_at, source=url)
     return {"total": len(rows), "priced": len(priced), "sans_prix": len(rows) - len(priced),
+            "gratuits": len([r for r in priced if r["free"]]),
             "hors_instantane": outside, "date": fetched_at}
 
 
@@ -436,7 +456,11 @@ def prices_for(store, model_id: str) -> tuple[float, float] | None:
     if declared is not None:
         return declared
     row = store.get_model_price(model_id)
-    if row and row["price_in"] > 0 and row["price_out"] > 0:
+    if row is None:
+        return None
+    if row["free"]:
+        return (0.0, 0.0)        # gratuit : un prix connu, qui vaut 0
+    if row["price_in"] > 0 and row["price_out"] > 0:
         return float(row["price_in"]), float(row["price_out"])
     return None
 
@@ -444,9 +468,9 @@ def prices_for(store, model_id: str) -> tuple[float, float] | None:
 def mission_prices(store, model_id: str) -> tuple[float, float]:
     """Prix d'un appel route vers ce modele : ceux du cache, sinon (0, 0).
 
-    Jamais ceux de .env : ils decrivent le fournisseur par defaut, pas celui-ci. (0, 0) est la
-    convention du depot pour « prix non renseigne » : le cout reste inconnu, et la regle du cout
-    inconnu s'applique avant l'appel.
+    Jamais ceux de .env : ils decrivent le fournisseur par defaut, pas celui-ci. Un modele
+    gratuit rend (0, 0) parce que c'est son prix ; un modele sans prix rend aussi (0, 0), mais
+    la regle du cout inconnu l'a deja arrete avant l'appel (`prices_known`).
     """
     found = prices_for(store, model_id)
     return found if found is not None else (0.0, 0.0)
@@ -479,9 +503,10 @@ def price_basis(store) -> dict:
     chosen = selected_model(store)
     if chosen:
         row = store.get_model_price(chosen)
-        if row and row["price_in"] > 0 and row["price_out"] > 0:
+        if row and (row["free"] or (row["price_in"] > 0 and row["price_out"] > 0)):
             return {"source": "catalogue", "modele": chosen, "entree": float(row["price_in"]),
-                    "sortie": float(row["price_out"]), "date": row["fetched_at"]}
+                    "sortie": float(row["price_out"]), "date": row["fetched_at"],
+                    "gratuit": bool(row["free"])}
     if settings.prices_configured():
         return {"source": "env", "entree": settings.price_in(), "sortie": settings.price_out()}
     return {"source": "aucun"}

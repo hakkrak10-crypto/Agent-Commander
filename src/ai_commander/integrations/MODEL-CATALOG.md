@@ -23,7 +23,8 @@ Deux consequences, tenues par le code :
    Les identifiants proches sont proposes pour la correction.
 2. Les prix ne viennent jamais de ce fichier. Ils sont lus chez OpenRouter (`/api/v1/models`),
    par la passerelle web, sur demande explicite seulement (`commander modeles-rafraichir`),
-   puis mis en cache en base avec leur date de recuperation.
+   puis mis en cache en base avec leur date de recuperation. Un prix publie a 0 est un vrai prix :
+   le modele est marque gratuit. Un prix absent laisse le modele a cout inconnu.
 
 Les identifiants de ce fichier sont appelables : ils partent chez OpenRouter
 (`integrations/llm.py`, `OpenRouterClient`), avec la cle `OPENROUTER_API_KEY`. Le fournisseur
