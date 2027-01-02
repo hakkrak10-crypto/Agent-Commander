@@ -10,6 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import ChatError
 from ai_commander.core.models import ChatMessage, ChatSession
@@ -205,9 +206,9 @@ class ChatEngine:
         if session_id is not None:
             session = self.store.get_chat_session(session_id)
             if session is None:
-                raise ChatError(f"Conversation {session_id} introuvable")
+                raise ChatError(i18n.t("err_chat_conversation", id=session_id))
             if session.project_id != project_id:
-                raise ChatError(f"La conversation {session_id} appartient a un autre projet")
+                raise ChatError(i18n.t("err_chat_autre_projet", id=session_id))
             return session
         if not new_session:
             latest = self.store.latest_chat_session(project_id)
@@ -224,9 +225,9 @@ class ChatEngine:
              new_session: bool = False) -> ChatReply:
         message = (message or "").strip()
         if not message:
-            raise ChatError("Message vide")
+            raise ChatError(i18n.t("err_chat_vide"))
         if len(message) > MAX_MESSAGE:
-            raise ChatError(f"Message trop long ({len(message)} > {MAX_MESSAGE} caracteres)")
+            raise ChatError(i18n.t("err_chat_trop_long", longueur=len(message), max=MAX_MESSAGE))
         llm = self._client()
         self.commander.ensure_running()
         if is_billable(llm):
@@ -275,10 +276,10 @@ class ChatEngine:
         """Applique la proposition en attente : c'est la confirmation de l'utilisateur."""
         session = self.store.get_chat_session(session_id)
         if session is None:
-            raise ChatError(f"Conversation {session_id} introuvable")
+            raise ChatError(i18n.t("err_chat_conversation", id=session_id))
         action = self.pending_action(session_id)
         if action is None:
-            raise ChatError("Aucune proposition en attente pour cette conversation")
+            raise ChatError(i18n.t("err_chat_proposition"))
         detail = self._apply(session, action)
         self.store.delete_setting(self._proposal_key(session_id))
         self.store.add_chat_message(session_id, "systeme", f"Action appliquee : {detail}",
@@ -290,9 +291,9 @@ class ChatEngine:
     def cancel(self, session_id: int) -> None:
         session = self.store.get_chat_session(session_id)
         if session is None:
-            raise ChatError(f"Conversation {session_id} introuvable")
+            raise ChatError(i18n.t("err_chat_conversation", id=session_id))
         if self.pending_action(session_id) is None:
-            raise ChatError("Aucune proposition en attente pour cette conversation")
+            raise ChatError(i18n.t("err_chat_proposition"))
         self.store.delete_setting(self._proposal_key(session_id))
         self.store.add_chat_message(session_id, "systeme", "Proposition jetee par l'utilisateur")
         self.store.log_event(session.project_id, "chat_proposition_jete", f"conversation #{session_id}")
@@ -309,7 +310,7 @@ class ChatEngine:
             for number in payload.get("depend_de") or []:
                 task = self.store.get_task(number)
                 if task is None or task.project_id != session.project_id:
-                    raise ChatError(f"Dependance invalide : la tache {number} n'existe pas dans ce projet")
+                    raise ChatError(i18n.t("err_chat_dependance", tache=number))
             task = c.add_task(session.project_id, payload["titre"],
                               "\n".join(payload.get("criteres") or []),
                               payload.get("depend_de") or [])
@@ -320,10 +321,10 @@ class ChatEngine:
                     f"« commander plan-accept {session.project_id} » pour creer les taches")
         if action.type == "creer_mission":
             if self.engine is None:
-                raise ChatError("Moteur de missions indisponible")
+                raise ChatError(i18n.t("err_chat_moteur"))
             task = self.store.get_task(payload["tache"])
             if task is None or task.project_id != session.project_id:
-                raise ChatError(f"Tache {payload['tache']} introuvable dans ce projet")
+                raise ChatError(i18n.t("err_chat_tache", tache=payload["tache"]))
             mission = self.engine.create_mission(task.id, payload["producteur"])
             return (f"mission #{mission.id} creee pour la tache #{task.id} -> {payload['producteur']} "
                     f"(rien n'est envoye : « commander mission-run {mission.id} »)")
@@ -334,7 +335,7 @@ class ChatEngine:
         if action.type == "arreter":
             c.set_stopped(True)
             return "arret d'urgence actif (« commander resume » pour reprendre)"
-        raise ChatError(f"Action inconnue : {action.type}")
+        raise ChatError(i18n.t("err_chat_action", action=action.type))
 
     # ---- contexte envoye au modele
     def _prompt(self, project_id: int, session: ChatSession, message: str) -> str:
@@ -379,17 +380,21 @@ class ChatEngine:
         return "\n\n".join(lines)
 
 
+ROLES = {"utilisateur": "role_utilisateur", "assistant": "role_assistant", "systeme": "role_systeme"}
+
+
 def render_reply(reply: ChatReply) -> str:
     lines = [reply.text]
     for warning in reply.warnings:
-        lines.append(f"Note : {warning}")
+        lines.append(i18n.t("chat_note", texte=warning))
     if reply.action is not None:
         label = reply.action.summary or reply.action.type
-        lines.append(f"Proposition en attente : {label}")
-        lines.append(f"Pour l'appliquer : commander chat-confirm {reply.session_id} "
-                     f"(ou chat-cancel {reply.session_id} pour la jeter)")
+        lines.append(i18n.t("chat_proposition", resume=label))
+        lines.append(i18n.t("chat_proposition_aide", id=reply.session_id))
     return "\n".join(lines)
 
 
 def render_history(messages: list[ChatMessage]) -> str:
-    return "\n".join(f"[{m.created_at}] {m.role} : {m.content}" for m in messages)
+    return "\n".join(
+        f"[{m.created_at}] {i18n.t(ROLES.get(m.role, 'role_assistant'))} : {m.content}"
+        for m in messages)

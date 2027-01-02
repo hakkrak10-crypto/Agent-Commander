@@ -6,10 +6,11 @@ inconnu, et l'avertissement ne se repete pas a chaque tache.
 import json
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from ai_commander.config import settings
-from ai_commander.core.commander import COST_ACTION, Commander
+from ai_commander.core.commander import COST_ACTION, COST_APPROVAL_HOURS, Commander
 from ai_commander.core.errors import CostUnknown, PermissionDenied
 from ai_commander.core.models import AuthDecision, MissionStatus, TaskStatus
 from ai_commander.integrations.llm import FakeLLM
@@ -63,6 +64,19 @@ class CostGateTests(unittest.TestCase):
     def chat(self, *reponses: str) -> ChatEngine:
         return ChatEngine(self.cmd, self.engine, FakeLLM(list(reponses), offline=False))
 
+    def backdate(self, auth_id: int, hours: float) -> None:
+        """Vieillit une decision d'autorisation (pour tester l'expiration)."""
+        stamp = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+        self.store.conn.execute("UPDATE authorizations SET decided_at = ? WHERE id = ?",
+                                (stamp, auth_id))
+        self.store.conn.commit()
+
+    def approvals(self) -> list:
+        return [a for a in self.store.list_authorizations(self.p.id) if a.action == COST_ACTION]
+
+    def expired_events(self) -> list[dict]:
+        return [e for e in self.store.list_events(self.p.id) if e["kind"] == "cout_inconnu_expire"]
+
     def test_avertit_une_fois_puis_bloque_jusqu_a_approbation(self):
         llm = FakeLLM([tour("bonjour")], offline=False)
         chat = ChatEngine(self.cmd, self.engine, llm)
@@ -88,6 +102,42 @@ class CostGateTests(unittest.TestCase):
             reply = chat.send(self.p.id, "bonjour")
         self.assertEqual(reply.text, "bonjour")
         self.assertEqual(len(llm.calls), 1)
+
+    def test_l_approbation_expire_apres_24_heures(self):
+        self.assertEqual(COST_APPROVAL_HOURS, 24)
+        chat = self.chat(tour("bonjour"), tour("bonjour"), tour("bonjour"))
+        with mock.patch.object(settings, "prices_configured", return_value=False):
+            with self.assertRaises(CostUnknown):
+                chat.send(self.p.id, "bonjour")
+            self.cmd.decide_authorization(self.pending()[0].id, True)
+            # 23 h : l'approbation tient encore
+            self.backdate(self.approvals()[0].id, 23)
+            reply = chat.send(self.p.id, "bonjour")
+            self.assertEqual(reply.text, "bonjour")
+            # 25 h : elle a expire, une nouvelle demande est faite et l'avertissement revient une fois
+            self.backdate(self.approvals()[0].id, 25)
+            with self.assertRaises(CostUnknown) as expired:
+                chat.send(self.p.id, "bonjour")
+            self.assertIn("expire", str(expired.exception))
+            self.assertEqual(len(self.pending()), 1)
+            self.assertEqual(len(self.approvals()), 2)
+            self.assertEqual(len(self.expired_events()), 1)
+            # on reapprouve la nouvelle demande : ca repart
+            self.cmd.decide_authorization(self.pending()[0].id, True)
+            self.assertEqual(chat.send(self.p.id, "bonjour").text, "bonjour")
+
+    def test_un_refus_ne_se_perime_pas(self):
+        chat = self.chat(tour("bonjour"))
+        with mock.patch.object(settings, "prices_configured", return_value=False):
+            with self.assertRaises(CostUnknown):
+                chat.send(self.p.id, "bonjour")
+            self.cmd.decide_authorization(self.pending()[0].id, False)
+            self.backdate(self.approvals()[0].id, 72)
+            with self.assertRaises(CostUnknown) as refused:
+                chat.send(self.p.id, "bonjour")
+        self.assertIn("refusee", str(refused.exception))
+        self.assertEqual(len(self.approvals()), 1)   # aucune nouvelle demande
+        self.assertEqual(len(self.warnings()), 1)    # et pas de nouvel avertissement
 
     def test_prix_configures_ne_bloquent_pas(self):
         chat = self.chat(tour("bonjour"))

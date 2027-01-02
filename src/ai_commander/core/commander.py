@@ -1,4 +1,7 @@
 """Facade du CORE : applique les regles (dependances, autorisations, budget, arret) et tient le journal."""
+from datetime import datetime, timedelta, timezone
+
+from ai_commander import i18n
 from ai_commander.config import settings
 from ai_commander.core.errors import (  # noqa: F401  (re-exportes pour les autres modules et les tests)
     BudgetExceeded, CommanderError, CostUnknown, DependencyError, MissionLimitError, PermissionDenied,
@@ -12,6 +15,20 @@ from ai_commander.memory.project_store import ProjectStore
 
 MODES = ("assiste", "autorise")
 COST_ACTION = "cout_inconnu"
+COST_APPROVAL_HOURS = 24  # une approbation « cout inconnu » expire ; il faut la redonner
+
+
+def _approved_recently(decided_at: str | None) -> bool:
+    """Vrai si la decision date de moins de COST_APPROVAL_HOURS (une approbation perimee ne couvre rien)."""
+    if not decided_at:
+        return False
+    try:
+        decided = datetime.fromisoformat(decided_at)
+    except ValueError:
+        return False
+    if decided.tzinfo is None:
+        decided = decided.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - decided < timedelta(hours=COST_APPROVAL_HOURS)
 
 
 class Commander:
@@ -28,7 +45,7 @@ class Commander:
     def _project(self, project_id: int) -> Project:
         project = self.store.get_project(project_id)
         if project is None:
-            raise ValueError(f"Projet {project_id} introuvable")
+            raise ValueError(i18n.t("err_projet_introuvable", id=project_id))
         return project
 
     def add_objective(self, project_id: int, text: str) -> None:
@@ -69,7 +86,7 @@ class Commander:
 
     def ensure_running(self) -> None:
         if self.is_stopped():
-            raise StopActive("Arret d'urgence actif : lance « commander resume » pour reprendre")
+            raise StopActive(i18n.t("err_arret"))
 
     # ---- taches
     def add_task(self, project_id: int, title: str, criteria: str = "", depends_on: list[int] | None = None) -> Task:
@@ -86,7 +103,7 @@ class Commander:
     def _task(self, task_id: int) -> Task:
         task = self.store.get_task(task_id)
         if task is None:
-            raise ValueError(f"Tache {task_id} introuvable")
+            raise ValueError(i18n.t("err_tache_introuvable", id=task_id))
         return task
 
     def unmet_dependencies(self, task: Task) -> list[int]:
@@ -97,7 +114,7 @@ class Commander:
         if new_status == TaskStatus.PRETE:
             missing = self.unmet_dependencies(task)
             if missing:
-                raise DependencyError(f"Tache {task_id} bloquee : prerequis non valides {missing}")
+                raise DependencyError(i18n.t("err_dependance", tache=task_id, manquants=missing))
         self.store.set_task_status(task_id, new_status)
         self.store.log_event(task.project_id, "tache_statut", f"#{task_id} {task.status.value} -> {new_status.value}")
         return self._task(task_id)
@@ -219,51 +236,59 @@ class Commander:
                                      f"{action} (via {grant.category}, utilisation {grant.uses + 1})")
                 return
         self.store.log_event(project_id, "action_refusee", action)
-        raise PermissionDenied(
-            f"Action non autorisee : {action} "
-            f"(demande-la avec « commander auth-request {project_id} {action} »)"
-        )
+        raise PermissionDenied(i18n.t("err_permission", action=action, projet=project_id))
 
     # ---- prix non configures : cout inconnu
     def prices_known(self) -> bool:
         return settings.prices_configured()
+
+    def cost_decision(self, project_id: int) -> tuple[bool | None, int | None, bool]:
+        """Derniere decision sur « cout inconnu » : (decision, id, expiree).
+
+        Une approbation expire apres COST_APPROVAL_HOURS (24 h) : il faut la redonner.
+        Un refus, lui, ne se perime pas : il reste un non jusqu'a ce que l'utilisateur change d'avis.
+        """
+        for auth in reversed(self.store.list_authorizations(project_id)):
+            if auth.action != COST_ACTION or auth.decision == AuthDecision.EN_ATTENTE:
+                continue
+            if auth.decision == AuthDecision.REFUSEE:
+                return False, auth.id, False
+            if _approved_recently(auth.decided_at):
+                return True, auth.id, False
+            return None, auth.id, True
+        return None, None, False
 
     def ensure_known_cost(self, project_id: int, what: str = "action facturee") -> None:
         """Prix non configures : un avertissement unique, puis blocage jusqu'a approbation explicite.
 
         Decision de l'utilisateur (2 janvier 2027) : aucune action facturee ne demarre sur un cout
         inconnu, l'avertissement ne se repete pas a chaque tache, et l'approbation est explicite.
-        L'approbation se donne comme toute autorisation : « commander auth-decide <id> approve ».
+        L'approbation se donne comme toute autorisation (« commander auth-decide <id> approve »)
+        et expire au bout de COST_APPROVAL_HOURS : reapprouver la renouvelle.
         """
         if self.prices_known():
             return
-        explicit = self._explicit_decision(project_id, COST_ACTION)
-        if explicit is True:
+        decision, auth_id, expired = self.cost_decision(project_id)
+        if decision is True:
             return
-        if explicit is False:
-            raise CostUnknown(
-                "Prix non configures : l'approbation « cout inconnu » a ete refusee pour ce projet, "
-                "l'action reste bloquee. Renseigne AI_COMMANDER_PRICE_IN et AI_COMMANDER_PRICE_OUT dans .env."
-            )
+        if decision is False:
+            raise CostUnknown(i18n.t("err_cout_inconnu_refuse", projet=project_id))
         pending = [
             a for a in self.store.list_authorizations(project_id)
             if a.action == COST_ACTION and a.decision == AuthDecision.EN_ATTENTE
         ]
         if pending:
-            raise CostUnknown(
-                f"Prix non configures : action bloquee jusqu'a l'approbation de l'autorisation "
-                f"#{pending[-1].id} (« commander auth-decide {pending[-1].id} approve »), "
-                "ou jusqu'a ce que les prix soient renseignes dans .env."
-            )
+            raise CostUnknown(i18n.t("err_cout_inconnu_bloque", id=pending[-1].id))
         auth = self.request_authorization(project_id, COST_ACTION)
+        if expired:
+            self.store.log_event(project_id, "cout_inconnu_expire",
+                                 f"approbation #{auth_id} expiree, autorisation #{auth.id} demandee")
+            raise CostUnknown(i18n.t("err_cout_inconnu_expire", id=auth.id,
+                                     heures=COST_APPROVAL_HOURS))
         self.store.log_event(project_id, "cout_inconnu_avertissement",
                              f"{what} : prix non configures, autorisation #{auth.id} demandee")
-        raise CostUnknown(
-            f"Prix non configures (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT a 0) : le cout de cette "
-            f"action est inconnu ({what}), donc rien ne demarre. Autorisation #{auth.id} demandee : approuve-la "
-            f"avec « commander auth-decide {auth.id} approve », ou renseigne les prix dans .env. "
-            "Cet avertissement ne se repete pas."
-        )
+        raise CostUnknown(i18n.t("err_cout_inconnu_avertissement", quoi=what, id=auth.id,
+                                 heures=COST_APPROVAL_HOURS))
 
     # ---- vue d'ensemble
     def summary(self, project_id: int) -> dict:

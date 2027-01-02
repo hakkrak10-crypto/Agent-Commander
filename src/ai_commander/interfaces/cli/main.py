@@ -3,6 +3,7 @@ import argparse
 import sys
 from dataclasses import dataclass
 
+from ai_commander import i18n
 from ai_commander.config import settings
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import CommanderError
@@ -132,41 +133,41 @@ def build_parser() -> argparse.ArgumentParser:
 def show_project(ctx: Context, project_id: int) -> None:
     s = ctx.commander.summary(project_id)
     p = s["projet"]
-    print(f"=== Projet #{p.id} : {p.name} ===")
+    print(i18n.t("projet_titre", id=p.id, nom=p.name))
     if p.description:
         print(p.description)
-    budget = "aucun" if s["budget"] is None else f"{s['budget']:.2f}"
-    print(f"Budget : {budget} | depense : {s['depense']:.4f}")
-    print("\nObjectifs :")
-    for o in s["objectifs"] or ["(aucun)"]:
+    budget = i18n.t("budget_aucun") if s["budget"] is None else f"{s['budget']:.2f}"
+    print(i18n.t("budget_ligne", budget=budget, depense=f"{s['depense']:.4f}"))
+    print("\n" + i18n.t("label_objectifs"))
+    for o in s["objectifs"] or [i18n.t("liste_vide")]:
         print(f"  - {o}")
-    print("Contraintes :")
-    for c in s["contraintes"] or ["(aucune)"]:
+    print(i18n.t("label_contraintes"))
+    for c in s["contraintes"] or [i18n.t("liste_vide_f")]:
         print(f"  - {c}")
-    print("Taches :")
+    print(i18n.t("label_taches"))
     for t in s["taches"] or []:
-        deps = f"  [apres {t.depends_on}]" if t.depends_on else ""
+        deps = i18n.t("tache_apres", deps=t.depends_on) if t.depends_on else ""
         print(f"  #{t.id} [{t.status.value}] {t.title}{deps}")
     if not s["taches"]:
-        print("  (aucune)")
-    print("Missions :")
+        print(i18n.t("aucune_tache"))
+    print(i18n.t("label_missions"))
     for m in s["missions"] or []:
-        print(f"  #{m.id} tache #{m.task_id} [{m.status.value}] tentative {m.attempt}")
+        print("  " + i18n.t("mission_ligne", id=m.id, tache=m.task_id,
+                            statut=m.status.value, tentative=m.attempt))
     if not s["missions"]:
-        print("  (aucune)")
-    print("Autorisations :")
+        print(i18n.t("aucune_mission"))
+    print(i18n.t("label_autorisations"))
     for a in s["autorisations"] or []:
-        print(f"  #{a.id} [{a.decision.value}] {a.action}")
+        print(i18n.t("autorisation_ligne", id=a.id, decision=a.decision.value, action=a.action))
     if not s["autorisations"]:
-        print("  (aucune)")
+        print(i18n.t("aucune_autorisation"))
 
 
 def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
                      new_session: bool) -> None:
     """Conversation interactive : chaque reponse peut proposer une action, rien ne part sans /confirm."""
     session = chat.open_session(project_id, session_id, new_session)
-    print(f"Conversation #{session.id} sur le projet {project_id}. "
-          "/confirm pour appliquer, /cancel pour jeter, /quit pour sortir.")
+    print(i18n.t("chat_entete", id=session.id, projet=project_id))
     while True:
         try:
             line = input("> ")
@@ -180,21 +181,23 @@ def chat_interactive(chat: ChatEngine, project_id: int, session_id: int | None,
             break
         if line in ("/confirm", "/confirmer"):
             try:
-                print("Applique : " + chat.confirm(session.id)["detail"])
+                print(i18n.t("chat_applique", detail=chat.confirm(session.id)["detail"]))
             except (ValueError, CommanderError) as exc:
-                print(f"Erreur : {exc}", file=sys.stderr)
+                print(i18n.t("erreur", message=exc), file=sys.stderr)
             continue
         if line in ("/cancel", "/annuler"):
             try:
                 chat.cancel(session.id)
-                print("Proposition jetee.")
+                print(i18n.t("chat_jetee"))
             except (ValueError, CommanderError) as exc:
-                print(f"Erreur : {exc}", file=sys.stderr)
+                print(i18n.t("erreur", message=exc), file=sys.stderr)
             continue
         try:
-            print(render_reply(chat.send(project_id, line, session_id=session.id)))
+            reply = chat.send(project_id, line, session_id=session.id)
+            i18n.set_language(reply.language)
+            print(render_reply(reply))
         except (ValueError, CommanderError) as exc:
-            print(f"Erreur : {exc}", file=sys.stderr)
+            print(i18n.t("erreur", message=exc), file=sys.stderr)
 
 
 def run(args: argparse.Namespace, ctx: Context) -> None:
@@ -202,87 +205,92 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
     cmd = args.cmd
     if cmd == "project-create":
         p = c.create_project(args.name, args.description)
-        print(f"Projet #{p.id} cree : {p.name}")
+        print(i18n.t("projet_cree", id=p.id, nom=p.name))
     elif cmd == "projects":
         for p in store.list_projects():
-            print(f"#{p.id}  {p.name}  ({p.created_at})")
+            print(i18n.t("projet_ligne", id=p.id, nom=p.name, date=p.created_at))
     elif cmd == "objective-add":
         c.add_objective(args.project_id, args.text)
-        print("Objectif ajoute.")
+        print(i18n.t("objectif_ajoute"))
     elif cmd == "constraint-add":
         c.add_constraint(args.project_id, args.text)
-        print("Contrainte ajoutee.")
+        print(i18n.t("contrainte_ajoutee"))
     elif cmd == "budget-set":
         c.set_budget(args.project_id, args.amount)
-        print(f"Budget defini : {args.amount}")
+        print(i18n.t("budget_defini", montant=args.amount))
     elif cmd == "task-add":
         deps = [int(x) for x in args.depends.split(",") if x.strip()]
         t = c.add_task(args.project_id, args.title, args.criteria, deps)
-        print(f"Tache #{t.id} creee (prerequis : {t.depends_on or 'aucun'})")
+        print(i18n.t("tache_creee", id=t.id, prerequis=t.depends_on or i18n.t("aucun_prerequis")))
     elif cmd == "task-status":
         t = c.set_task_status(args.task_id, TaskStatus(args.status))
-        print(f"Tache #{t.id} -> {t.status.value}")
+        print(i18n.t("tache_statut", id=t.id, statut=t.status.value))
     elif cmd == "ready":
         tasks = c.ready_tasks(args.project_id)
-        print("\n".join(f"#{t.id}  {t.title}" for t in tasks) or "Aucune tache prete.")
+        print("\n".join(i18n.t("tache_ligne", id=t.id, titre=t.title) for t in tasks)
+              or i18n.t("aucune_tache_prete"))
     elif cmd == "validate":
         t = c.validate_task(args.task_id, args.force)
-        print(f"Tache #{t.id} validee.")
+        print(i18n.t("tache_validee", id=t.id))
     elif cmd == "plan":
         plan = planner.propose_plan(make_client(), c, args.project_id)
         print(planner.render_plan(plan))
-        print(f"\nPlan EN ATTENTE. Pour le creer : commander plan-accept {args.project_id}")
+        print("\n" + i18n.t("plan_en_attente", projet=args.project_id))
     elif cmd == "plan-show":
         print(planner.render_plan(planner.load_pending_plan(c, args.project_id)))
     elif cmd == "plan-accept":
         tasks = planner.accept_plan(c, args.project_id)
-        print(f"{len(tasks)} taches creees.")
+        print(i18n.t("taches_creees", n=len(tasks)))
     elif cmd == "plan-reject":
         planner.reject_plan(c, args.project_id)
-        print("Plan refuse.")
+        print(i18n.t("plan_refuse"))
     elif cmd == "producer-add":
         caps = [x.strip() for x in args.capabilities.split(",") if x.strip()]
         pr = ctx.registry.register(args.name, args.kind, caps, args.cost)
-        print(f"Producteur #{pr.id} declare : {pr.name} ({pr.kind})")
-        print("Autorisation d'envoi a demander : " + send_action(pr.name))
+        print(i18n.t("producteur_declare", id=pr.id, nom=pr.name, type=pr.kind))
+        print(i18n.t("autorisation_a_demander", action=send_action(pr.name)))
     elif cmd == "producers":
         for pr in ctx.registry.list():
-            print(f"#{pr.id} {pr.name} [{pr.kind}] capacites : {', '.join(pr.capabilities) or '-'} | cout estime/appel : {pr.est_cost_per_call}")
+            print(i18n.t("producteur_ligne", id=pr.id, nom=pr.name, type=pr.kind,
+                         capacites=", ".join(pr.capabilities) or i18n.t("producteur_aucune_capacite"),
+                         cout=pr.est_cost_per_call))
     elif cmd == "mission-create":
         m = ctx.engine.create_mission(args.task_id, args.producer)
-        print(f"Mission #{m.id} creee (statut : {m.status.value})")
+        print(i18n.t("mission_creee", id=m.id, statut=m.status.value))
     elif cmd == "mission-run":
         d = ctx.engine.run_mission(args.mission_id)
-        print(f"Livrable v{d.version} recu. Il n'est PAS verifie : lance « commander evaluate {args.mission_id} ».")
+        print(i18n.t("livrable_recu", version=d.version, mission=args.mission_id))
     elif cmd == "evaluate":
         print(render_evaluation(ctx.verifier.evaluate(args.mission_id)))
     elif cmd == "correct":
         m = ctx.engine.prepare_correction(args.mission_id)
-        print(f"Correction preparee (tentative {m.attempt + 1}). Relance : commander mission-run {m.id}")
+        print(i18n.t("correction_preparee", tentative=m.attempt + 1, mission=m.id))
     elif cmd == "deliverable":
         d = store.latest_deliverable(args.mission_id)
         if d is None:
-            raise ValueError("Aucun livrable pour cette mission")
-        print(f"--- Livrable v{d.version} ---\n{d.content}")
+            raise ValueError(i18n.t("err_livrable_absent"))
+        print(i18n.t("livrable_titre", version=d.version) + "\n" + d.content)
     elif cmd == "missions":
         for m in store.list_missions(args.project_id):
-            print(f"#{m.id} tache #{m.task_id} [{m.status.value}] tentative {m.attempt}")
+            print(i18n.t("mission_ligne", id=m.id, tache=m.task_id, statut=m.status.value,
+                         tentative=m.attempt))
     elif cmd == "cost":
         s = c.summary(args.project_id)
-        budget = "aucun" if s["budget"] is None else f"{s['budget']:.4f}"
-        print(f"Budget : {budget} | depense : {s['depense']:.4f}")
+        budget = i18n.t("budget_aucun") if s["budget"] is None else f"{s['budget']:.4f}"
+        print(i18n.t("budget_ligne", budget=budget, depense=f"{s['depense']:.4f}"))
         for u in store.usage_by_producer(args.project_id):
-            print(f"  {u['producteur']} : {u['appels']} appel(s), cout {u['cout']:.4f} ({u['estimes']} estime(s)), "
-                  f"tokens {u['tokens_in']}/{u['tokens_out']}"
-                  + (f" ({u['tokens_estimes']} appel(s) aux tokens ESTIMES)" if u['tokens_estimes'] else ""))
+            print(i18n.t("cout_ligne", producteur=u["producteur"], appels=u["appels"],
+                         cout=f"{u['cout']:.4f}", estimes=u["estimes"],
+                         entree=u["tokens_in"], sortie=u["tokens_out"])
+                  + (i18n.t("cout_tokens_estimes", n=u["tokens_estimes"]) if u["tokens_estimes"] else ""))
     elif cmd == "resources":
         print(render_report(producer_report(store, args.capability)))
     elif cmd == "auth-request":
         a = c.request_authorization(args.project_id, args.action)
-        print(f"Autorisation #{a.id} demandee : {a.action} (en attente)")
+        print(i18n.t("autorisation_demandee", id=a.id, action=a.action))
     elif cmd == "auth-decide":
         a = c.decide_authorization(args.auth_id, args.decision == "approve")
-        print(f"Autorisation #{a.id} : {a.decision.value}")
+        print(i18n.t("autorisation_decision", id=a.id, decision=a.decision.value))
     elif cmd == "show":
         show_project(ctx, args.project_id)
     elif cmd == "log":
@@ -292,109 +300,146 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
         print(render_bilan(build_bilan(c, args.project_id), short=args.court))
     elif cmd == "mode-set":
         c.set_mode(args.project_id, args.mode)
-        print(f"Mode du projet {args.project_id} : {args.mode}")
+        print(i18n.t("mode_defini", projet=args.project_id, mode=args.mode))
         if args.mode == "autorise":
-            print("Rappel : l'autopilot ne valide jamais ; il s'arrete des qu'une autorisation, le budget ou la limite de tentatives manque.")
+            print(i18n.t("rappel_autopilot"))
     elif cmd == "mode-show":
         print(c.get_mode(args.project_id))
     elif cmd == "grant":
         g = c.add_grant(args.project_id, args.category, args.max_uses)
-        print(f"Autorisation permanente #{g.id} : {g.category} (max {g.max_uses or 'illimite'}). "
-              f"Effective seulement en mode autorise (actuel : {c.get_mode(args.project_id)}).")
+        print(i18n.t("grant_cree", id=g.id, categorie=g.category,
+                     max=g.max_uses or i18n.t("grant_illimite"),
+                     mode=c.get_mode(args.project_id)))
     elif cmd == "grants":
         for g in c.list_grants(args.project_id) or []:
-            print(f"#{g.id} {g.category} | utilisations {g.uses}/{g.max_uses or 'illimite'}")
+            print(i18n.t("grant_ligne", id=g.id, categorie=g.category, uses=g.uses,
+                         max=g.max_uses or i18n.t("grant_illimite")))
         if not c.list_grants(args.project_id):
-            print("Aucune autorisation permanente active.")
+            print(i18n.t("aucune_grant"))
     elif cmd == "grant-revoke":
         c.revoke_grant(args.grant_id)
-        print("Autorisation permanente revoquee.")
+        print(i18n.t("grant_revoque"))
     elif cmd == "autopilot":
         r = ctx.engine.autopilot(args.task_id, args.producer, ctx.verifier)
-        print(f"Autopilot : {r['etat']} - {r['raison']}")
+        print(i18n.t("autopilot_resultat", etat=r["etat"], raison=r["raison"]))
         for step in r["etapes"]:
-            print(f"  - {step}")
+            print(i18n.t("autopilot_etape", etape=step))
         if r["etat"] == "pret_a_valider":
-            print(f"A toi : commander deliverable {r['mission_id']} puis commander validate {args.task_id}")
+            print(i18n.t("autopilot_a_toi", mission=r["mission_id"], tache=args.task_id))
     elif cmd == "memory-add":
         item, created = c.memory.remember(args.scope, args.content, args.project, kind=args.kind, topic=args.topic,
                                           source=args.source, reliability=args.reliability,
                                           ttl_hours=args.ttl_hours, durable=args.durable)
-        print(f"Memoire #{item.id} {'creee' if created else 'deja presente (mise a jour)'} "
-              f"[{item.scope}/{item.reliability}]" + (f", expire le {item.expires_at}" if item.expires_at else ""))
+        expiration = i18n.t("memoire_expire", date=item.expires_at) if item.expires_at else ""
+        print(i18n.t("memoire_creee" if created else "memoire_maj", id=item.id, scope=item.scope,
+                     fiabilite=item.reliability, expiration=expiration))
     elif cmd == "memory-list":
         items = c.memory.list_items(args.scope, args.project, include_inactive=args.all)
         for i in items:
-            print(f"#{i.id} [{i.scope}/{i.reliability}] {i.content[:90]}" + (f"  (expire {i.expires_at})" if i.expires_at else ""))
+            expiration = i18n.t("memoire_ligne_expire", date=i.expires_at) if i.expires_at else ""
+            print(i18n.t("memoire_ligne", id=i.id, scope=i.scope, fiabilite=i.reliability,
+                         contenu=i.content[:90], expiration=expiration))
         if not items:
-            print("Memoire vide pour ce filtre.")
+            print(i18n.t("memoire_vide"))
     elif cmd == "memory-show":
         i = c.memory.get(args.item_id)
-        print(f"#{i.id} [{i.scope}] projet={i.project_id} sujet={i.topic} genre={i.kind}\n"
-              f"provenance : {i.source} | fiabilite : {i.reliability} | cree {i.created_at} | maj {i.updated_at} | "
-              f"expire {i.expires_at or 'jamais'} | archive {i.archived} | remplace #{i.supersedes}\n\n{i.content}")
+        print(i18n.t("memoire_detail", id=i.id, scope=i.scope, projet=i.project_id, sujet=i.topic,
+                     genre=i.kind, provenance=i.source, fiabilite=i.reliability, cree=i.created_at,
+                     maj=i.updated_at, expire=i.expires_at or i18n.t("memoire_jamais"),
+                     archive=i.archived, remplace=i.supersedes, contenu=i.content))
     elif cmd == "memory-recall":
         found = c.memory.recall(args.query, args.project, require_match=bool(args.query))
         for i, score in found:
-            print(f"#{i.id} ({score}) [{i.scope}/{i.reliability}] {i.content[:100]}")
+            print(i18n.t("memoire_recall_ligne", id=i.id, score=score, scope=i.scope,
+                         fiabilite=i.reliability, contenu=i.content[:100]))
         if not found:
-            print("Rien de pertinent.")
+            print(i18n.t("rien_de_pertinent"))
     elif cmd == "memory-correct":
         i = c.memory.correct(args.item_id, args.content, args.reliability)
-        print(f"Memoire #{i.id} corrigee.")
+        print(i18n.t("memoire_corrigee", id=i.id))
     elif cmd == "memory-obsolete":
         c.memory.mark_obsolete(args.item_id)
-        print("Element marque comme depasse (conserve, non utilise).")
+        print(i18n.t("memoire_obsolete"))
     elif cmd == "memory-delete":
         c.memory.delete(args.item_id)
-        print("Element supprime.")
+        print(i18n.t("memoire_supprimee"))
     elif cmd == "memory-purge":
         r = c.memory.purge_expired()
-        print(f"{r['supprimes']} supprime(s), {r['archives']} archive(s).")
+        print(i18n.t("memoire_purge", supprimes=r["supprimes"], archives=r["archives"]))
     elif cmd == "memory-conflicts":
         groups = c.memory.conflicts(args.project)
         for g in groups:
-            print("Conflit sur le sujet « " + str(g[0].topic) + " » : " + " | ".join(f"#{i.id} [{i.reliability}] {i.content[:60]}" for i in g))
+            print(i18n.t("conflit", sujet=g[0].topic,
+                         items=" | ".join(f"#{i.id} [{i.reliability}] {i.content[:60]}" for i in g)))
         if not groups:
-            print("Aucune information contradictoire.")
+            print(i18n.t("aucun_conflit"))
     elif cmd == "context":
         engine = ContextEngine(c.memory)
         reading = engine.analyze(args.text, args.project, persist=not args.no_save)
         print(render_reading(reading))
     elif cmd == "context-correct":
         ContextEngine(c.memory).correct(args.item_id, args.label)
-        print("Indice contextuel corrige.")
+        print(i18n.t("context_corrige"))
     elif cmd == "chat":
         chat = ChatEngine(c, ctx.engine)
         if args.message is not None:
-            print(render_reply(chat.send(args.project_id, args.message,
-                                         session_id=args.session, new_session=args.new)))
+            reply = chat.send(args.project_id, args.message,
+                              session_id=args.session, new_session=args.new)
+            i18n.set_language(reply.language)
+            print(render_reply(reply))
         else:
             chat_interactive(chat, args.project_id, args.session, args.new)
     elif cmd == "chat-confirm":
-        print("Applique : " + ChatEngine(c, ctx.engine).confirm(args.session_id)["detail"])
+        print(i18n.t("chat_applique", detail=ChatEngine(c, ctx.engine).confirm(args.session_id)["detail"]))
     elif cmd == "chat-cancel":
         ChatEngine(c, ctx.engine).cancel(args.session_id)
-        print("Proposition jetee.")
+        print(i18n.t("chat_jetee"))
     elif cmd == "chat-show":
         messages = store.list_chat_messages(args.session_id)
-        print(render_history(messages) or "Conversation vide.")
+        print(render_history(messages) or i18n.t("chat_vide"))
         pending = ChatEngine(c, ctx.engine).pending_action(args.session_id)
         if pending is not None:
-            print(f"Proposition en attente : {pending.summary or pending.type} "
-                  f"(commander chat-confirm {args.session_id})")
+            print(i18n.t("chat_attente", resume=pending.summary or pending.type,
+                         id=args.session_id))
     elif cmd == "chat-sessions":
         sessions = store.list_chat_sessions(args.project_id)
         for sess in sessions:
-            print(f"#{sess.id}  langue {sess.language or '-'}  {sess.created_at} -> {sess.updated_at}")
+            print(i18n.t("chat_session_ligne", id=sess.id,
+                         langue=sess.language or i18n.t("langue_inconnue"),
+                         cree=sess.created_at, maj=sess.updated_at))
         if not sessions:
-            print("Aucune conversation.")
+            print(i18n.t("chat_aucune_session"))
     elif cmd == "stop":
         c.set_stopped(True)
-        print("ARRET D'URGENCE actif : plus aucune mission ni commande ne partira.")
+        print(i18n.t("arret_actif"))
     elif cmd == "resume":
         c.set_stopped(False)
-        print("Reprise : arret d'urgence leve.")
+        print(i18n.t("reprise"))
+
+
+def project_of(store: ProjectStore, args: argparse.Namespace) -> int | None:
+    """Projet vise par la commande, quel que soit l'objet qu'elle nomme."""
+    if getattr(args, "project_id", None) is not None:
+        return args.project_id
+    lookups = (
+        ("task_id", store.get_task), ("mission_id", store.get_mission),
+        ("auth_id", store.get_authorization), ("grant_id", store.get_grant),
+        ("item_id", store.get_memory_item),
+    )
+    for name, getter in lookups:
+        value = getattr(args, name, None)
+        if value is None:
+            continue
+        found = getter(value)
+        if found is not None:
+            return found.project_id
+    return None
+
+
+def language_for(store: ProjectStore, args: argparse.Namespace) -> str:
+    """Langue de l'interface : celle de la conversation en cours, francais par defaut."""
+    session_id = getattr(args, "session_id", None) or getattr(args, "session", None)
+    return i18n.resolve_language(store, project_id=project_of(store, args), session_id=session_id)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -404,11 +449,12 @@ def main(argv: list[str] | None = None) -> int:
         run_demo().store.close()
         return 0
     ctx = build_context()
+    i18n.set_language(language_for(ctx.store, args))
     try:
         run(args, ctx)
         return 0
     except (ValueError, CommanderError) as exc:
-        print(f"Erreur : {exc}", file=sys.stderr)
+        print(i18n.t("erreur", message=exc), file=sys.stderr)
         return 1
     finally:
         ctx.store.close()

@@ -3,6 +3,7 @@
 Aucune ponderation universelle : le module presente des faits et leur niveau de preuve,
 il ne declare pas qu'un producteur est « le meilleur ».
 """
+from ai_commander import i18n
 from ai_commander.memory.project_store import ProjectStore
 
 MIN_SAMPLE = 3  # en dessous, l'echantillon est juge trop faible
@@ -19,11 +20,11 @@ def producer_report(store: ProjectStore, capability: str | None = None) -> list[
         failed = by.get("echec", 0)
         decided = passed + failed
         if decided == 0:
-            evidence = "inconnue"
+            evidence = i18n.t("preuve_inconnue")
         elif decided < MIN_SAMPLE:
-            evidence = "observee (echantillon faible)"
+            evidence = i18n.t("preuve_faible")
         else:
-            evidence = "observee"
+            evidence = i18n.t("preuve_observee")
         rows.append({
             "producteur": p.name,
             "capacites": p.capabilities,
@@ -41,14 +42,15 @@ def producer_report(store: ProjectStore, capability: str | None = None) -> list[
 
 def render_report(rows: list[dict]) -> str:
     if not rows:
-        return "Aucun producteur correspondant."
+        return i18n.t("ressources_aucun")
     lines = []
     for r in rows:
         cps = "n/a" if r["cout_par_reussite"] is None else f"{r['cout_par_reussite']:.4f}"
-        lines.append(
-            f"{r['producteur']} [{', '.join(r['capacites']) or 'aucune capacite declaree'}]\n"
-            f"    tentatives {r['tentatives']} | reussites {r['reussites']} | echecs {r['echecs']} | "
-            f"cout total {r['cout_total']:.4f} | cout par reussite {cps}\n"
-            f"    cout estime par appel {r['cout_estime_par_appel']:.4f} (estimation) | niveau de preuve : {r['preuve']}"
-        )
+        lines.append(i18n.t(
+            "ressources_ligne",
+            nom=r["producteur"],
+            capacites=", ".join(r["capacites"]) or i18n.t("ressources_aucune_capacite"),
+            tentatives=r["tentatives"], reussites=r["reussites"], echecs=r["echecs"],
+            cout=f"{r['cout_total']:.4f}", cps=cps,
+            estime=f"{r['cout_estime_par_appel']:.4f}", preuve=r["preuve"]))
     return "\n".join(lines)

@@ -5,6 +5,7 @@ et ce qui reste. Rien n'est present comme « certifie » : un controle automatiq
 validation, et l'execution chez un producteur externe n'est pas observable (seulement l'envoi
 et le retour).
 """
+from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.models import AuthDecision, MissionStatus, TaskStatus
 from ai_commander.orchestration.mission_engine import DEFAULT_MAX_ATTEMPTS
@@ -13,28 +14,29 @@ from ai_commander.orchestration.mission_engine import DEFAULT_MAX_ATTEMPTS
 def _next_action(commander: Commander, task, mission, evaluation) -> str:
     unmet = commander.unmet_dependencies(task)
     if task.status == TaskStatus.VALIDEE:
-        return "termine (valide par l'utilisateur)"
+        return i18n.t("reste_termine")
     if task.status == TaskStatus.ANNULEE:
-        return "annulee"
+        return i18n.t("reste_annulee")
     if task.status == TaskStatus.BLOQUEE or (mission and mission.status == MissionStatus.BLOQUEE):
-        return "BLOQUEE : decision requise (changer de producteur, revoir le brief ou les criteres)"
+        return i18n.t("reste_bloquee")
     if task.status == TaskStatus.A_PREPARER:
-        return f"attend la validation des taches {unmet}" if unmet else f"prete a lancer : commander task-status {task.id} prete"
+        return (i18n.t("reste_attend_prerequis", manquants=unmet) if unmet
+                else i18n.t("reste_prete_a_lancer", tache=task.id))
     if task.status == TaskStatus.PRETE:
         if mission is None:
-            return f"creer une mission : commander mission-create {task.id} <producteur>"
+            return i18n.t("reste_creer_mission", tache=task.id)
         if mission.status == MissionStatus.ERREUR:
-            return f"le producteur a echoue : relancer (commander mission-run {mission.id}) ou changer de producteur"
-        return f"envoyer : commander mission-run {mission.id}"
+            return i18n.t("reste_producteur_erreur", mission=mission.id)
+        return i18n.t("reste_envoyer", mission=mission.id)
     if task.status == TaskStatus.RESULTAT_RECU:
-        return f"verifier : commander evaluate {mission.id}"
+        return i18n.t("reste_verifier", mission=mission.id)
     if task.status == TaskStatus.A_CORRIGER:
-        return f"corriger : commander correct {mission.id} puis commander mission-run {mission.id}"
+        return i18n.t("reste_corriger", mission=mission.id)
     if task.status == TaskStatus.A_VERIFIER:
         humans = evaluation.report.get("jugement_humain", []) if evaluation else []
-        extra = f" (a juger par toi : {' | '.join(humans)})" if humans else ""
-        return f"ta validation : lire le livrable (commander deliverable {mission.id}) puis commander validate {task.id}{extra}"
-    return "a examiner"
+        extra = i18n.t("reste_valider_extra", liste=" | ".join(humans)) if humans else ""
+        return i18n.t("reste_valider", mission=mission.id, tache=task.id, extra=extra)
+    return i18n.t("reste_a_examiner")
 
 
 def build_bilan(commander: Commander, project_id: int, max_attempts: int = DEFAULT_MAX_ATTEMPTS) -> dict:
@@ -50,10 +52,13 @@ def build_bilan(commander: Commander, project_id: int, max_attempts: int = DEFAU
         producer = store.get_producer(mission.producer_id).name if mission else None
         tasks.append({
             "id": t.id, "titre": t.title, "statut": t.status.value,
-            "demande": f"mission #{mission.id} -> {producer}" if mission else "non demandee",
-            "envoye": f"{mission.attempt} envoi(s)" if mission and mission.attempt else "jamais envoye",
-            "retourne": f"{len(deliverables)} livrable(s)" if deliverables else "aucun livrable",
-            "controle": evaluation.status.value if evaluation else "non controle",
+            "demande": (i18n.t("detail_mission_producteur", mission=mission.id, producteur=producer)
+                        if mission else i18n.t("detail_non_demandee")),
+            "envoye": (i18n.t("detail_envois", n=mission.attempt)
+                       if mission and mission.attempt else i18n.t("detail_jamais_envoye")),
+            "retourne": (i18n.t("detail_livrables", n=len(deliverables))
+                         if deliverables else i18n.t("detail_aucun_livrable")),
+            "controle": evaluation.status.value if evaluation else i18n.t("detail_non_controle"),
             "reste": _next_action(commander, t, mission, evaluation),
         })
         if t.status == TaskStatus.VALIDEE:
@@ -72,45 +77,47 @@ def build_bilan(commander: Commander, project_id: int, max_attempts: int = DEFAU
     status_by_id = {t.id: t.status for t in summary["taches"]}
     remaining = [t for t in summary["taches"] if t.status not in (TaskStatus.VALIDEE, TaskStatus.ANNULEE)]
     if commander.is_stopped():
-        blockers.append("Arret d'urgence actif (commander resume pour reprendre)")
+        blockers.append(i18n.t("blocage_arret"))
     if store.get_setting(f"plan:{project_id}") is not None:
-        blockers.append("Un plan propose attend ta validation (plan-accept ou plan-reject)")
+        blockers.append(i18n.t("blocage_plan"))
     for a in store.list_authorizations(project_id):
         if a.decision == AuthDecision.EN_ATTENTE:
-            blockers.append(f"Autorisation en attente de ta decision : {a.action} (auth-decide {a.id})")
+            blockers.append(i18n.t("blocage_autorisation", action=a.action, id=a.id))
     budget, spent = summary["budget"], summary["depense"]
     if budget is not None and remaining:
         if spent >= budget:
-            impossible.append(f"Budget epuise ({spent:.4f} / {budget:.4f}) alors qu'il reste des taches")
+            impossible.append(i18n.t("impossible_budget",
+                                     depense=f"{spent:.4f}", budget=f"{budget:.4f}"))
         elif spent >= 0.8 * budget:
-            blockers.append(f"Budget consomme a {100 * spent / budget:.0f} % ({spent:.4f} / {budget:.4f})")
+            blockers.append(i18n.t("blocage_budget_80", pct=f"{100 * spent / budget:.0f}",
+                                   depense=f"{spent:.4f}", budget=f"{budget:.4f}"))
     for m in summary["missions"]:
         if m.status == MissionStatus.BLOQUEE:
-            impossible.append(f"Mission #{m.id} bloquee : {m.attempt} tentatives sans resultat valide")
+            impossible.append(i18n.t("impossible_mission_bloquee", mission=m.id, tentatives=m.attempt))
         elif m.status == MissionStatus.ERREUR:
-            blockers.append(f"Mission #{m.id} en erreur chez le producteur (relance possible)")
+            blockers.append(i18n.t("blocage_mission_erreur", mission=m.id))
         elif status_by_id.get(m.task_id) == TaskStatus.A_CORRIGER and m.attempt >= max_attempts:
-            impossible.append(f"Mission #{m.id} : limite de {max_attempts} tentatives atteinte, correction impossible")
+            impossible.append(i18n.t("impossible_limite", mission=m.id, max=max_attempts))
     for t in summary["taches"]:
         if t.status == TaskStatus.A_PREPARER:
             dead = [d for d in t.depends_on if status_by_id.get(d) in (TaskStatus.BLOQUEE, TaskStatus.ANNULEE)]
             if dead:
-                impossible.append(f"Tache #{t.id} ne peut pas demarrer : prerequis {dead} bloque(s) ou annule(s)")
+                impossible.append(i18n.t("impossible_prerequis", tache=t.id, manquants=dead))
     if remaining and not store.list_producers():
-        blockers.append("Aucun producteur declare (commander producer-add)")
+        blockers.append(i18n.t("blocage_aucun_producteur"))
 
     if not summary["taches"]:
-        state = "non demarre (aucune tache)"
+        state = i18n.t("etat_non_demarre")
     elif counts["valide"] == len(summary["taches"]):
-        state = "realise (toutes les taches validees par l'utilisateur)"
+        state = i18n.t("etat_realise")
     elif impossible:
-        state = "impossible dans les conditions actuelles"
+        state = i18n.t("etat_impossible")
     elif counts["bloque"]:
-        state = "bloque"
+        state = i18n.t("etat_bloque")
     elif counts["a_valider"] and not counts["en_cours"] and not counts["non_demarre"]:
-        state = "a valider par l'utilisateur"
+        state = i18n.t("etat_a_valider")
     else:
-        state = "en cours"
+        state = i18n.t("etat_en_cours")
     return {"projet": project.name, "etat": state, "compteurs": counts, "taches": tasks,
             "blocages": blockers, "impossible": impossible, "budget": budget, "depense": spent}
 
@@ -118,28 +125,29 @@ def build_bilan(commander: Commander, project_id: int, max_attempts: int = DEFAU
 def render_bilan(bilan: dict, short: bool = False) -> str:
     c = bilan["compteurs"]
     lines = [
-        f"=== Bilan : {bilan['projet']} ===",
-        f"Etat : {bilan['etat']}",
-        f"Taches : {c['valide']} validee(s) | {c['a_valider']} a valider | {c['en_cours']} en cours | "
-        f"{c['bloque']} bloquee(s) | {c['non_demarre']} non demarree(s)",
+        i18n.t("bilan_titre", projet=bilan["projet"]),
+        i18n.t("bilan_etat", etat=bilan["etat"]),
+        i18n.t("bilan_taches", valide=c["valide"], a_valider=c["a_valider"], en_cours=c["en_cours"],
+               bloque=c["bloque"], non_demarre=c["non_demarre"]),
     ]
-    budget = "aucun" if bilan["budget"] is None else f"{bilan['budget']:.4f}"
-    lines.append(f"Budget : {budget} | depense : {bilan['depense']:.4f} (couts estimes inclus)")
+    budget = i18n.t("budget_aucun") if bilan["budget"] is None else f"{bilan['budget']:.4f}"
+    lines.append(i18n.t("bilan_budget", budget=budget, depense=f"{bilan['depense']:.4f}"))
     if bilan["impossible"]:
-        lines.append("Impossible dans les conditions actuelles :")
+        lines.append(i18n.t("bilan_impossible"))
         lines += [f"  ! {x}" for x in bilan["impossible"]]
     if bilan["blocages"]:
-        lines.append("Points d'attention :")
+        lines.append(i18n.t("bilan_attention"))
         lines += [f"  - {x}" for x in bilan["blocages"]]
     todo = [t for t in bilan["taches"] if t["statut"] != "validee"]
     if short:
-        lines.append("Prochaines actions :")
-        lines += [f"  #{t['id']} {t['reste']}" for t in todo[:3]] or ["  aucune"]
+        lines.append(i18n.t("bilan_prochaines"))
+        lines += [f"  #{t['id']} {t['reste']}" for t in todo[:3]] or [i18n.t("bilan_aucune_action")]
         return "\n".join(lines)
     for t in bilan["taches"]:
-        lines.append(f"\n#{t['id']} {t['titre']}  [{t['statut']}]")
-        lines.append(f"    demande : {t['demande']} | envoye : {t['envoye']} | retourne : {t['retourne']}")
-        lines.append(f"    controle automatique : {t['controle']}")
-        lines.append(f"    reste a faire : {t['reste']}")
-    lines.append("\nRappel : « controle » = criteres automatiques ; seule ta validation fait passer une tache a « validee ».")
+        lines.append(i18n.t("bilan_tache_titre", id=t["id"], titre=t["titre"], statut=t["statut"]))
+        lines.append(i18n.t("bilan_tache_detail", demande=t["demande"], envoye=t["envoye"],
+                            retourne=t["retourne"]))
+        lines.append(i18n.t("bilan_tache_controle", controle=t["controle"]))
+        lines.append(i18n.t("bilan_tache_reste", reste=t["reste"]))
+    lines.append(i18n.t("bilan_rappel"))
     return "\n".join(lines)

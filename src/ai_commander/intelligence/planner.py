@@ -7,6 +7,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
+from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import PlanError
 from ai_commander.core.models import Task
@@ -122,7 +123,7 @@ def propose_plan(llm: LLMClient, commander: Commander, project_id: int) -> Plan:
 def load_pending_plan(commander: Commander, project_id: int) -> Plan:
     raw = commander.store.get_setting(_setting_key(project_id))
     if raw is None:
-        raise PlanError("Aucun plan en attente (lance d'abord « commander plan <projet> »)")
+        raise PlanError(i18n.t("err_plan_attente"))
     data = json.loads(raw)
     return Plan(
         strategy=data["strategy"], risks=data["risks"],
@@ -149,14 +150,15 @@ def reject_plan(commander: Commander, project_id: int) -> None:
 
 
 def render_plan(plan: Plan) -> str:
-    lines = [f"Strategie : {plan.strategy or '(non precisee)'}"]
+    lines = [i18n.t("plan_strategie",
+                    strategie=plan.strategy or i18n.t("plan_non_precisee"))]
     if plan.risks:
-        lines.append("Risques :")
+        lines.append(i18n.t("plan_risques"))
         lines += [f"  - {r}" for r in plan.risks]
-    lines.append("Taches proposees :")
+    lines.append(i18n.t("plan_taches"))
     for i, t in enumerate(plan.tasks, start=1):
-        after = f"  [apres {t.depends_on}]" if t.depends_on else ""
-        lines.append(f"  {i}. {t.title}{after}")
+        after = i18n.t("plan_apres", deps=t.depends_on) if t.depends_on else ""
+        lines.append(i18n.t("plan_tache_ligne", numero=i, titre=t.title, apres=after))
         for c in t.criteria:
-            lines.append(f"       critere : {c}")
+            lines.append(i18n.t("plan_critere", critere=c))
     return "\n".join(lines)

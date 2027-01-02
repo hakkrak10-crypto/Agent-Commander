@@ -1,4 +1,5 @@
 """Moteur de missions : brief, envoi autorise, collecte, corrections limitees."""
+from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import BudgetExceeded, MissionLimitError, PermissionDenied, ProducerError, StopActive
 from ai_commander.core.models import Deliverable, Mission, MissionStatus, Project, Task, TaskStatus, ValidationStatus
@@ -39,7 +40,7 @@ class MissionEngine:
         self.commander.ensure_running()
         task = self.store.get_task(task_id)
         if task is None:
-            raise ValueError(f"Tache {task_id} introuvable")
+            raise ValueError(i18n.t("err_tache_introuvable", id=task_id))
         if task.status != TaskStatus.PRETE:
             raise ValueError(
                 f"La tache #{task_id} doit etre « prete » (etat : {task.status.value}). "
@@ -56,7 +57,7 @@ class MissionEngine:
         self.commander.ensure_running()
         mission = self.store.get_mission(mission_id)
         if mission is None:
-            raise ValueError(f"Mission {mission_id} introuvable")
+            raise ValueError(i18n.t("err_mission_introuvable", id=mission_id))
         if mission.status not in (MissionStatus.PRETE, MissionStatus.ERREUR):
             raise ValueError(f"La mission #{mission_id} ne peut pas etre envoyee (etat : {mission.status.value})")
         producer = self.store.get_producer(mission.producer_id)
@@ -70,16 +71,16 @@ class MissionEngine:
             self.store.update_mission(mission_id, status=MissionStatus.BLOQUEE)
             self.store.log_event(mission.project_id, "mission_bloquee", f"#{mission_id} : {self.max_attempts} tentatives atteintes")
             self.commander.memory.learn_from_mission(mission_id)
-            raise MissionLimitError(f"Limite de {self.max_attempts} tentatives atteinte pour la mission #{mission_id}")
+            raise MissionLimitError(i18n.t("err_tentatives", max=self.max_attempts, mission=mission_id))
 
         project = self.store.get_project(mission.project_id)
         if project.budget is not None:
             spent = self.store.total_spent(project.id)
             if spent + producer.est_cost_per_call > project.budget:
                 self.store.log_event(project.id, "budget_depasse", f"mission #{mission_id} : depense {spent}, budget {project.budget}")
-                raise BudgetExceeded(
-                    f"Budget insuffisant : depense {spent:.4f} + cout estime {producer.est_cost_per_call:.4f} > budget {project.budget:.4f}"
-                )
+                raise BudgetExceeded(i18n.t(
+                    "err_budget", depense=f"{spent:.4f}",
+                    cout=f"{producer.est_cost_per_call:.4f}", budget=f"{project.budget:.4f}"))
 
         task = self.store.get_task(mission.task_id)
         attempt = mission.attempt + 1
@@ -108,15 +109,15 @@ class MissionEngine:
         self.commander.ensure_running()
         mission = self.store.get_mission(mission_id)
         if mission is None:
-            raise ValueError(f"Mission {mission_id} introuvable")
+            raise ValueError(i18n.t("err_mission_introuvable", id=mission_id))
         evaluation = self.store.latest_evaluation_for_mission(mission_id)
         if evaluation is None or evaluation.status != ValidationStatus.ECHEC:
-            raise ValueError("Aucune evaluation en echec : rien a corriger")
+            raise ValueError(i18n.t("err_aucune_evaluation"))
         if mission.attempt >= self.max_attempts:
             self.store.update_mission(mission_id, status=MissionStatus.BLOQUEE)
             self.store.log_event(mission.project_id, "mission_bloquee", f"#{mission_id} : limite de tentatives")
             self.commander.memory.learn_from_mission(mission_id)
-            raise MissionLimitError(f"Limite de {self.max_attempts} tentatives atteinte pour la mission #{mission_id}")
+            raise MissionLimitError(i18n.t("err_tentatives", max=self.max_attempts, mission=mission_id))
         brief = (
             f"{mission.brief}\n\nCORRECTION (tentative {mission.attempt + 1}) :\n{correction_brief(evaluation)}"
         )
@@ -134,13 +135,9 @@ class MissionEngine:
         self.commander.ensure_running()
         task = self.store.get_task(task_id)
         if task is None:
-            raise ValueError(f"Tache {task_id} introuvable")
+            raise ValueError(i18n.t("err_tache_introuvable", id=task_id))
         if self.commander.get_mode(task.project_id) != "autorise":
-            raise PermissionDenied(
-                "Boucle automatique refusee : le projet est en mode « assiste ». "
-                f"Passe en mode autorise avec « commander mode-set {task.project_id} autorise » "
-                "et declare tes autorisations permanentes (« commander grant »)."
-            )
+            raise PermissionDenied(i18n.t("err_autopilot_mode", projet=task.project_id))
         steps: list[str] = []
         mission = None
         if task.status == TaskStatus.PRETE:

@@ -6,6 +6,7 @@ aux controles reellement effectues (spec 12).
 import ast
 import re
 
+from ai_commander import i18n
 from ai_commander.core.commander import Commander
 from ai_commander.core.criteria import parse_criteria
 from ai_commander.core import multifile
@@ -37,10 +38,10 @@ class VerificationEngine:
         self.commander.ensure_running()
         mission = self.store.get_mission(mission_id)
         if mission is None:
-            raise ValueError(f"Mission {mission_id} introuvable")
+            raise ValueError(i18n.t("err_mission_introuvable", id=mission_id))
         deliverable = self.store.latest_deliverable(mission_id)
         if deliverable is None:
-            raise ValueError(f"La mission {mission_id} n'a pas encore de livrable")
+            raise ValueError(i18n.t("err_mission_sans_livrable", id=mission_id))
         task = self.store.get_task(mission.task_id)
         content = deliverable.content
         criteria = parse_criteria(task.acceptance_criteria)
@@ -168,11 +169,12 @@ def correction_brief(evaluation: Evaluation) -> str:
 def render_evaluation(evaluation: Evaluation) -> str:
     icons = {"ok": "[OK]    ", "echec": "[ECHEC] ", "non_verifiable": "[?]     "}
     r = evaluation.report
-    lines = [f"Evaluation du livrable v{r.get('livrable_version', '?')} : {evaluation.status.value}"]
+    lines = [i18n.t("eval_titre", version=r.get("livrable_version", "?"),
+                    statut=evaluation.status.value)]
     for c in r.get("controles", []):
         lines.append(f"  {icons.get(c['resultat'], '')}{c['critere']} - {c['observation']}")
     if r.get("coherence"):
         lines.append(r["coherence"])
     if r.get("jugement_humain"):
-        lines.append("A juger par l'utilisateur : " + " | ".join(r["jugement_humain"]))
+        lines.append(i18n.t("eval_jugement", liste=" | ".join(r["jugement_humain"])))
     return "\n".join(lines)

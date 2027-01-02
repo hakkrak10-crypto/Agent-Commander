@@ -11,7 +11,8 @@
 | Memoire intelligente (6 categories, provenance, fiabilite, expiration) | `memory/memory_service.py`, `memory/project_store.py` |
 | Contexte emotionnel (module ISOLE, ton et detail seulement) | `intelligence/context_engine.py` |
 | Mode chat : repond dans la langue, propose une action, ne decide rien | `intelligence/chat.py`, `interfaces/cli/main.py` |
-| Prix non configures : avertissement unique puis blocage | `core/commander.py` (`ensure_known_cost`), `config/settings.py` |
+| Prix non configures : avertissement unique puis blocage 24 h | `core/commander.py` (`ensure_known_cost`), `config/settings.py` |
+| Langue de l'interface (fr, en, ar) et resolution par la conversation | `i18n.py`, `interfaces/cli/main.py` |
 | Bilan honnete et detection des blocages | `intelligence/reporting.py` |
 | Comparaison des producteurs (faits + niveau de preuve) | `intelligence/resource_intelligence.py` |
 | Interface terminal et demonstrateur | `interfaces/cli/main.py`, `interfaces/cli/demo.py` |
@@ -33,7 +34,11 @@
 - Prix non configures (`AI_COMMANDER_PRICE_IN` / `_OUT` a 0) : un avertissement unique, puis
   blocage jusqu'a approbation explicite de l'autorisation `cout_inconnu`. Aucune action facturee
   (plan, chat, producteur `llm`) ne demarre sur un cout inconnu. Un modele factice (`offline`)
-  ne coute rien : son cout est connu, il vaut 0.
+  ne coute rien : son cout est connu, il vaut 0. Une approbation expire apres
+  `COST_APPROVAL_HOURS` (24 h) et se renouvelle en reapprouvant ; un refus ne se perime pas.
+- Langue : les messages de la CLI passent par `i18n.t()` et suivent la langue de la conversation
+  en cours (`i18n.resolve_language`), francais par defaut. Le CORE leve ses erreurs traduites au
+  moment du `raise`, jamais dans un stockage : les faits enregistres restent en francais.
 - Migrations de base : additives seulement, avec copie de sauvegarde automatique avant migration.
 
 ## Permissions utilisees

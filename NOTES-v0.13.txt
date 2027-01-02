@@ -34,8 +34,22 @@ Appris (core/commander.py, ensure_known_cost) :
   couvert : producteur simule, kiro, muse (cout declare, donc connu) et
   modele factice (offline, cout 0 reel).
 
-Tests : 190 -> 217/217 verts (18 chat, 9 couts). Les 2 echecs connus
-(test_external_tools, fixture PDF ORBIS absente) restent, inchanges.
+Suite du meme jour — deux decisions de plus, appliquees dans le meme lot.
+1. L'approbation « cout inconnu » expire : 24 heures, renouvelable en
+   reapprouvant. Un refus, lui, ne se perime pas : c'est un non, pas un
+   sursis. Le message dit lequel des deux cas s'applique.
+2. La langue de l'interface suit la conversation en cours, francais par
+   defaut. Catalogue fr/en/ar dans src/ai_commander/i18n.py. Les erreurs du
+   CORE sont levees deja traduites (i18n.t au moment du raise), jamais
+   traduites apres stockage : un fait enregistre ne change pas de langue.
+   Limites assumees : un code non traduit (zgh, es...) retombe sur le
+   francais ; commander context garde son lexique francais ; les
+   observations du rapport d'evaluation restent en francais.
+
+Tests : 190 -> 230/230 verts (18 chat, 11 couts dont 2 sur l'expiration,
+11 langue). Les 2 echecs connus (test_external_tools, fixture PDF ORBIS
+absente) restent, inchanges. Le rendu francais de la CLI est compare
+avant/apres sur 55 commandes : identique a l'octet.
 Limite : le chat ne repond pas hors ligne, il faut une cle (ou un
 producteur LLM). Le chat ne remplace pas la validation : il la rend
 seulement plus facile a demander.
