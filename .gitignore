@@ -4,3 +4,7 @@ __pycache__/
 .env
 data/*.db
 data/workspace/
+# Artefacts d'execution : ils vivent sur la machine, pas dans le depot.
+data/thumbnail-work/
+data/clip-work/
+data/server-documents/

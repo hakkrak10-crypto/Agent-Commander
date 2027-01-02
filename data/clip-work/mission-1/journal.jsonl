@@ -1,2 +1,0 @@
-{"ts": 1798118256.258, "evenement": "mission_deposee", "sujet": "petit robot bleu qui salue de la main, fond clair uni, plan fixe", "duree_cible_s": 10.0, "format": "vertical", "dimensions": [1080, 1920], "producteur": "muse"}
-{"ts": 1798118314.938, "evenement": "refus_producteur", "producteur": "muse", "message_exact": "Video generation isn't available in your country or region.", "alternatives": ["google_flow", "wan_kaggle"]}
