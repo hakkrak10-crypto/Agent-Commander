@@ -2,7 +2,7 @@ name: APK Android (debug)
 
 on:
   push:
-    branches: [android-app]
+    branches: [main, android-app]
     paths:
       - "android/**"
       - ".github/workflows/android-debug.yml"
