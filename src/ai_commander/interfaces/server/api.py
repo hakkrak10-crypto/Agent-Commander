@@ -107,6 +107,7 @@ GET_ROUTES = [
     (r"^/api/v1/projects/(\d+)/authorizations$", "read", "get_project_authorizations"),
     (r"^/api/v1/projects/(\d+)/grants$", "read", "get_project_grants"),
     (r"^/api/v1/producers$", "read", "get_producers"),
+    (r"^/api/v1/models$", "read", "get_models"),
     (r"^/api/v1/missions/(\d+)$", "read", "get_mission"),
     (r"^/api/v1/jobs$", "read", "get_jobs"),
     (r"^/api/v1/jobs/(\d+)$", "read", "get_job"),
@@ -125,6 +126,8 @@ POST_ROUTES = [
     (r"^/api/v1/missions/(\d+)/correct$", "run", "post_mission_correct"),
     (r"^/api/v1/stop$", "run", "post_stop"),
     (r"^/api/v1/grants/(\d+)/revoke$", "run", "post_grant_revoke"),
+    (r"^/api/v1/projects/(\d+)/model$", "run", "post_project_model"),
+    (r"^/api/v1/tasks/(\d+)/model$", "run", "post_task_model"),
 ]
 
 
@@ -138,6 +141,15 @@ class ApiError(Exception):
 
 def _not_found(message: str) -> ApiError:
     return ApiError(404, message)
+
+
+def _entier(value, label: str) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ApiError(400, f"« {label} » doit etre un entier.") from None
 
 
 def _text(value, label: str, max_len: int = MAX_TEXT, required: bool = True) -> str:
@@ -489,6 +501,63 @@ class ApiHandler(BaseHTTPRequestHandler):
             missions = [serializers.mission_state(s.store, m)
                         for m in s.store.list_missions(project_id)]
         return 200, {"missions": missions}
+
+    def get_models(self, match, body, query):
+        """Catalogue et modele effectif. `?projet_id=` et `?tache_id=` precisent la cible."""
+        projet_id = _entier(query.get("projet_id"), "projet_id")
+        tache_id = _entier(query.get("tache_id"), "tache_id")
+        with self.backend.session() as s:
+            if tache_id is not None:
+                tache = s.store.get_task(tache_id)
+                if tache is None:
+                    raise _not_found(f"Tache {tache_id} introuvable.")
+                projet_id = tache.project_id
+            if projet_id is not None:
+                self._project(s.store, projet_id)
+            payload = serializers.catalogue_modeles(s.store, projet_id, tache_id)
+        return 200, payload
+
+    def post_project_model(self, match, body, query):
+        """Choisit le modele d'un projet. Journalise, et renvoie le prix du modele choisi."""
+        project_id = int(match.group(1))
+        with self.backend.session() as s:
+            self._project(s.store, project_id)
+            return 200, self._choisir(s, body, project_id, None)
+
+    def post_task_model(self, match, body, query):
+        """Choisit le modele d'une tache : il l'emporte sur le projet."""
+        task_id = int(match.group(1))
+        with self.backend.session() as s:
+            tache = s.store.get_task(task_id)
+            if tache is None:
+                raise _not_found(f"Tache {task_id} introuvable.")
+            return 200, self._choisir(s, body, None, task_id)
+
+    @staticmethod
+    def _choisir(session, body: dict, project_id: int | None, task_id: int | None) -> dict:
+        """Choix commun aux deux routes : corps {"modele": "<id>"} ou {"modele": null} pour retirer.
+
+        Ce n'est pas un contournement d'autorisation : c'est de la configuration. Le modele
+        choisi ne change ni le mode, ni les permissions, ni la regle du cout inconnu ; son prix
+        est renvoye pour etre visible, et le choix est journalise comme les autres reglages.
+        """
+        modele = body.get("modele")
+        if modele in (None, ""):
+            if task_id is not None:
+                session.commander.clear_model_for_task(task_id)
+            else:
+                session.commander.clear_model_for_project(project_id)
+            etat = serializers.catalogue_modeles(session.store, project_id, task_id)
+            return {"choix": None, "effectif": etat["effectif"]}
+        if not isinstance(modele, str):
+            raise ApiError(400, "« modele » doit etre un identifiant, ou null pour retirer le choix.")
+        if task_id is not None:
+            fournisseur, identifiant = session.commander.choose_model_for_task(task_id, modele)
+        else:
+            fournisseur, identifiant = session.commander.choose_model_for_project(project_id, modele)
+        etat = serializers.catalogue_modeles(session.store, project_id, task_id)
+        return {"choix": serializers.modele(session.store, identifiant, fournisseur, choisi=True),
+                "effectif": etat["effectif"]}
 
     def get_project_cost(self, match, body, query):
         project_id = int(match.group(1))

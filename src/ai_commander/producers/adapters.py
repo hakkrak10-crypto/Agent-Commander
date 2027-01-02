@@ -45,6 +45,10 @@ class SimulatedProducer:
 class LLMProducer:
     """Producteur reel : confie la mission a un modele de langage."""
 
+    # Plafond de sortie demande au modele. Il sert aussi de borne haute au budget verifie
+    # AVANT l'appel : les deux valeurs ne peuvent pas diverger.
+    MAX_TOKENS = 4000
+
     SYSTEM = (
         "Tu es un producteur specialise. Realise la mission demandee et reponds uniquement "
         "avec le livrable, sans commentaire autour. Respecte les criteres d'acceptation. "
@@ -54,17 +58,20 @@ class LLMProducer:
         "demanderait de sortir de ce cadre."
     )
 
-    def __init__(self, llm: LLMClient, prices: Callable[[], tuple[float, float]] | None = None):
+    def __init__(self, llm: LLMClient, prices: Callable[[], tuple[float, float]] | None = None,
+                 model_id: str | None = None):
         self.llm = llm
-        # Prix en vigueur (catalogue pour le modele choisi, sinon .env). None : .env seulement.
+        # Prix en vigueur : ceux du modele route quand il y en a un, sinon .env.
         self.prices = prices
+        # Identifiant du catalogue quand l'appel part chez OpenRouter (None : fournisseur de .env).
+        self.model_id = model_id
 
     def send(self, request: MissionRequest) -> MissionResult:
         user = (
             f"MISSION :\n{request.brief}\n\n"
             f"CRITERES D'ACCEPTATION :\n{request.acceptance_criteria or '(aucun)'}"
         )
-        resp = self.llm.complete(self.SYSTEM, user, max_tokens=4000)
+        resp = self.llm.complete(self.SYSTEM, user, max_tokens=self.MAX_TOKENS)
         return MissionResult(
             content=resp.text.strip(), claimed_success=True,
             cost=cost_of(resp, self.prices() if self.prices is not None else None),

@@ -425,3 +425,132 @@ class TestMissionsEtJobs(ApiTestBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelesApiTests(ApiTestBase):
+    """Choisir un modele depuis le telephone : lecture du catalogue, choix, journal, prix.
+
+    Ce n'est pas un verbe qui desserre une regle : c'est de la configuration. Mais le prix doit
+    etre lisible AVANT le choix, et le choix doit laisser une trace dans le journal.
+    """
+
+    def setUp(self):
+        super().setUp()
+        store = ProjectStore(self.db)
+        try:
+            commander = Commander(store)
+            self.projet = commander.create_project("Projet modeles", "")
+            self.tache = commander.add_task(self.projet.id, "Tache", "contient: x")
+        finally:
+            store.close()
+
+    def cache_prix(self):
+        store = ProjectStore(self.db)
+        try:
+            store.replace_model_prices(
+                [{"model_id": "z-ai/glm-5.3", "provider": "openrouter", "price_in": 0.6,
+                  "price_out": 2.2, "supports_tools": True}],
+                fetched_at="2027-01-02T12:00:00+00:00", source="https://openrouter.ai/api/v1/models")
+        finally:
+            store.close()
+
+    def journal(self, projet_id):
+        statut, charge = self.json("GET", f"/api/v1/projects/{projet_id}/log?limite=50")
+        self.assertEqual(statut, 200)
+        return [e["type"] for e in charge["evenements"]]
+
+    def test_le_catalogue_se_lit_avec_les_prix_et_l_effectif(self):
+        self.cache_prix()
+        statut, charge = self.json("GET", f"/api/v1/models?projet_id={self.projet.id}")
+        self.assertEqual(statut, 200)
+        par_id = {m["id"]: m for m in charge["modeles"]}
+        self.assertIn("z-ai/glm-5.3", par_id)
+        self.assertTrue(par_id["z-ai/glm-5.3"]["defaut"])
+        self.assertTrue(par_id["z-ai/glm-5.3"]["prix_connu"])
+        self.assertAlmostEqual(par_id["z-ai/glm-5.3"]["prix_entree"], 0.6)
+        self.assertTrue(par_id["z-ai/glm-5.3"]["outils"])
+        # un modele sans prix en cache est annonce comme tel, jamais a 0
+        autre = [m for m in charge["modeles"] if m["id"] != "z-ai/glm-5.3"][0]
+        self.assertFalse(autre["prix_connu"])
+        self.assertIsNone(autre["prix_entree"])
+        self.assertEqual(charge["effectif"]["portee"], "defaut")
+
+    def test_un_modele_gratuit_est_annonce_comme_gratuit(self):
+        store = ProjectStore(self.db)
+        try:
+            store.replace_model_prices(
+                [{"model_id": "z-ai/glm-5.3", "provider": "openrouter", "price_in": 0.0,
+                  "price_out": 0.0, "supports_tools": True, "free": True}],
+                fetched_at="2027-01-02T12:00:00+00:00", source="https://openrouter.ai/api/v1/models")
+        finally:
+            store.close()
+        statut, charge = self.json("GET", f"/api/v1/models?projet_id={self.projet.id}")
+        self.assertEqual(statut, 200)
+        par_id = {m["id"]: m for m in charge["modeles"]}
+        self.assertTrue(par_id["z-ai/glm-5.3"]["gratuit"])
+        self.assertTrue(par_id["z-ai/glm-5.3"]["prix_connu"])
+        self.assertEqual((par_id["z-ai/glm-5.3"]["prix_entree"],
+                          par_id["z-ai/glm-5.3"]["prix_sortie"]), (0.0, 0.0))
+        autre = [m for m in charge["modeles"] if m["id"] != "z-ai/glm-5.3"][0]
+        self.assertFalse(autre["gratuit"])
+        self.assertFalse(autre["prix_connu"])
+
+    def test_choisir_le_modele_d_un_projet_est_journalise_et_renvoie_le_prix(self):
+        self.cache_prix()
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": "z-ai/glm-5.3"})
+        self.assertEqual(statut, 200)
+        self.assertEqual(charge["choix"]["id"], "z-ai/glm-5.3")
+        self.assertAlmostEqual(charge["choix"]["prix_entree"], 0.6)
+        self.assertEqual(charge["effectif"]["portee"], "projet")
+        self.assertIn("modele_projet", self.journal(self.projet.id))
+
+    def test_choisir_le_modele_d_une_tache_l_emporte_sur_le_projet(self):
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": "z-ai/glm-5.3"})
+        self.assertEqual(statut, 200)
+        statut, charge = self.json("POST", f"/api/v1/tasks/{self.tache.id}/model",
+                                   {"modele": "deepseek/deepseek-v4-pro"})
+        self.assertEqual(statut, 200)
+        self.assertEqual(charge["effectif"]["portee"], "tache")
+        self.assertEqual(charge["effectif"]["modele"], "deepseek/deepseek-v4-pro")
+        statut, charge = self.json("GET", f"/api/v1/models?tache_id={self.tache.id}")
+        self.assertEqual(charge["effectif"]["portee"], "tache")
+        self.assertIn("modele_tache", self.journal(self.projet.id))
+
+    def test_un_identifiant_inconnu_est_refuse(self):
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": "pas/un-modele"})
+        self.assertEqual(statut, 400)
+        self.assertIn("inconnu", charge["erreur"])
+        statut, charge = self.json("GET", f"/api/v1/models?projet_id={self.projet.id}")
+        self.assertEqual(charge["effectif"]["portee"], "defaut")     # rien n'a change
+
+    def test_retirer_le_choix(self):
+        self.json("POST", f"/api/v1/projects/{self.projet.id}/model", {"modele": "z-ai/glm-5.3"})
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": None})
+        self.assertEqual(statut, 200)
+        self.assertIsNone(charge["choix"])
+        self.assertEqual(charge["effectif"]["portee"], "defaut")
+        self.assertIn("modele_projet_retire", self.journal(self.projet.id))
+
+    def test_le_jeton_de_lecture_ne_peut_pas_choisir(self):
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": "z-ai/glm-5.3"}, jeton=self.jeton_lecture)
+        self.assertEqual(statut, 403)
+        self.assertEqual(charge["code"], "scope_refuse")
+
+    def test_un_modele_enregistre_a_la_main_est_choisissable(self):
+        from ai_commander.integrations import model_catalog
+        store = ProjectStore(self.db)
+        try:
+            model_catalog.register(store, "mon-fournisseur/mon-modele", "openrouter", 1.0, 2.0, True)
+        finally:
+            store.close()
+        statut, charge = self.json("GET", "/api/v1/models")
+        self.assertIn("mon-fournisseur/mon-modele", [m["id"] for m in charge["enregistres"]])
+        statut, charge = self.json("POST", f"/api/v1/projects/{self.projet.id}/model",
+                                   {"modele": "mon-fournisseur/mon-modele"})
+        self.assertEqual(statut, 200)
+        self.assertAlmostEqual(charge["choix"]["prix_sortie"], 2.0)

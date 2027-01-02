@@ -192,11 +192,15 @@ class ChatEngine:
     def store(self):
         return self.commander.store
 
-    def _client(self) -> LLMClient:
-        if self.llm is None:
-            from ai_commander.integrations.llm import make_client
-            self.llm = make_client()
-        return self.llm
+    def _client(self, project_id: int) -> tuple[LLMClient, str | None]:
+        """Client de la discussion et identifiant du modele route (None : fournisseur de .env).
+
+        Le modele choisi pour le projet, ou a defaut le choix global, s'applique ici : c'est le
+        meme modele qui planifie, discute et produit. Un client injecte (tests) garde la main.
+        """
+        if self.llm is not None:
+            return self.llm, None
+        return self.commander.llm_for(project_id)
 
     # ---- conversations
     def open_session(self, project_id: int, session_id: int | None = None,
@@ -228,12 +232,16 @@ class ChatEngine:
             raise ChatError(i18n.t("err_chat_vide"))
         if len(message) > MAX_MESSAGE:
             raise ChatError(i18n.t("err_chat_trop_long", longueur=len(message), max=MAX_MESSAGE))
-        llm = self._client()
+        llm, model_id = self._client(project_id)
         self.commander.ensure_running()
-        prices = self.commander.current_prices()      # catalogue pour le modele choisi, sinon .env
+        if model_id:
+            # Modele du catalogue : ses prix en cache, jamais ceux de .env (autre fournisseur).
+            prices = self.commander.prices_for_model(model_id) or (0.0, 0.0)
+        else:
+            prices = self.commander.current_prices()  # catalogue pour le modele choisi, sinon .env
         if is_billable(llm):
             # Prix non configures : avertissement unique, puis blocage jusqu'a approbation explicite.
-            self.commander.ensure_known_cost(project_id, "discussion")
+            self.commander.ensure_known_cost(project_id, "discussion", model_id=model_id)
             # Un tour de discussion coute aussi : le budget se verifie AVANT l'appel, sans
             # creer de conversation (une conversation vide ne doit pas rester apres un refus).
             existante = (self.store.get_chat_session(session_id) if session_id is not None
@@ -251,7 +259,8 @@ class ChatEngine:
         response = llm.complete(CHAT_SYSTEM, prompt, max_tokens=MAX_TOKENS)
         self.store.add_usage(project_id, None, None, cost_of(response, prices), False,
                              response.tokens_in, response.tokens_out,
-                             tokens_estimated=response.estimated)
+                             tokens_estimated=response.estimated,
+                             cost_unknown=bool(model_id) and self.commander.prices_for_model(model_id) is None)
 
         text, language, raw_action, summary = parse_reply(response.text)
         action, refused = validate_action(raw_action, summary)
@@ -328,7 +337,8 @@ class ChatEngine:
                               payload.get("depend_de") or [])
             return f"tache #{task.id} creee : {task.title}"
         if action.type == "proposer_plan":
-            plan = planner.propose_plan(self._client(), c, session.project_id)
+            llm, modele = self._client(session.project_id)
+            plan = planner.propose_plan(llm, c, session.project_id, model_id=modele)
             return (f"plan propose ({len(plan.tasks)} taches), EN ATTENTE : "
                     f"« commander plan-accept {session.project_id} » pour creer les taches")
         if action.type == "creer_mission":

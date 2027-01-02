@@ -50,6 +50,10 @@ const etat = {
   plan: null,
   couts: null,
   sante: null,
+  modeles: null,
+  modeleProjet: null,
+  modeleTache: null,
+  tachesModeles: [],
 };
 
 /* ---------- petits outils DOM ---------- */
@@ -154,6 +158,7 @@ function afficherVue(nom) {
     file: "vue-file",
     projets: "vue-projets",
     projet: "vue-projet",
+    modeles: "vue-modeles",
     reglages: "vue-reglages",
   };
   for (const [cle, id] of Object.entries(sections)) {
@@ -177,6 +182,8 @@ async function allerA(vue) {
     } else if (vue === "projets") {
       await chargerProjets();
       rendreProjets();
+    } else if (vue === "modeles") {
+      await ouvrirModeles();
     } else if (vue === "reglages") {
       await ouvrirReglages();
     }
@@ -682,6 +689,158 @@ function carteJournal(journal) {
   }
   details.append(liste);
   return details;
+}
+
+/* ---------- modeles ----------
+   Choisir un modele est de la configuration : l'API l'accepte, le journalise, et renvoie le
+   prix pour qu'il soit visible. Rien ici ne change de fournisseur ni ne desserre une regle :
+   le fournisseur par defaut reste celui de .env, et la regle du cout inconnu s'applique. */
+
+const PORTEES = {
+  tache: "choix de la tâche",
+  projet: "choix du projet",
+  choix: "choix global",
+  defaut: "fournisseur par défaut (.env)",
+};
+
+function prixModele(modele) {
+  if (modele && modele.gratuit) return "gratuit";
+  if (!modele || !modele.prix_connu) return "coût inconnu";
+  return montant(modele.prix_entree) + " / " + montant(modele.prix_sortie) + " par million";
+}
+
+function outilsModele(modele) {
+  if (modele.outils === true) return "oui";
+  if (modele.outils === false) return "non";
+  return "inconnu";
+}
+
+async function ouvrirModeles(projetId) {
+  const donnees = await api("/projects");
+  etat.projets = donnees.projets || [];
+  if (projetId !== undefined) etat.modeleProjet = projetId;
+  if (!etat.modeleProjet && etat.projets.length) etat.modeleProjet = etat.projets[0].id;
+  if (etat.modeleProjet) {
+    const projet = await api("/projects/" + etat.modeleProjet);
+    etat.tachesModeles = projet.taches || [];
+  } else {
+    etat.tachesModeles = [];
+    etat.modeleTache = null;
+  }
+  await chargerModeles();
+  rendreModeles();
+}
+
+async function chargerModeles() {
+  let requete = "";
+  if (etat.modeleTache) requete = "?tache_id=" + etat.modeleTache;
+  else if (etat.modeleProjet) requete = "?projet_id=" + etat.modeleProjet;
+  etat.modeles = await api("/models" + requete);
+}
+
+function rendreModeles() {
+  const zone = $("#vue-modeles");
+  zone.replaceChildren();
+  const donnees = etat.modeles;
+  if (!donnees) {
+    zone.append(el("p", { classe: "aide", texte: "Indisponible." }));
+    return;
+  }
+  const effectif = donnees.effectif || {};
+  zone.append(el("article", { classe: "carte" },
+    el("h2", { texte: "Modèle effectif" }),
+    el("p", { classe: "meta", texte: (effectif.modele || "?") + " · " + (effectif.fournisseur || "?") +
+      " · " + (PORTEES[effectif.portee] || effectif.portee || "?") }),
+    el("p", { classe: "meta", texte: "Prix : " + prixModele(effectif) }),
+    el("p", { classe: "aide", texte: "Choisir un modèle change la base de prix. Le choix est journalisé, et la règle du coût inconnu reste la même : rien ne part sur un coût inconnu sans ton accord." })));
+
+  if (!etat.projets.length) {
+    zone.append(el("article", { classe: "carte" },
+      el("p", { classe: "aide", texte: "Aucun projet : crée-en un depuis le serveur pour choisir un modèle." })));
+    return;
+  }
+
+  const choixProjet = el("select", { "aria-label": "Projet" });
+  for (const projet of etat.projets) {
+    choixProjet.append(el("option", { value: String(projet.id), selected: projet.id === etat.modeleProjet }, projet.nom));
+  }
+  choixProjet.addEventListener("change", () => {
+    etat.modeleTache = null;
+    ouvrirModeles(Number(choixProjet.value)).catch((erreur) => bandeau(erreur.message, "erreur"));
+  });
+
+  const choixTache = el("select", { "aria-label": "Tâche" });
+  choixTache.append(el("option", { value: "" }, "Projet entier"));
+  for (const tache of etat.tachesModeles) {
+    choixTache.append(el("option", { value: String(tache.id), selected: tache.id === etat.modeleTache },
+      "#" + tache.id + " " + tache.titre));
+  }
+  choixTache.addEventListener("change", () => {
+    etat.modeleTache = choixTache.value ? Number(choixTache.value) : null;
+    chargerModeles().then(rendreModeles).catch((erreur) => bandeau(erreur.message, "erreur"));
+  });
+
+  zone.append(el("article", { classe: "carte" },
+    el("h2", { texte: "Cible du choix" }),
+    el("div", { classe: "actions" }, choixProjet, choixTache),
+    el("div", { classe: "actions" },
+      el("button", { type: "button", texte: "Retirer le choix", onclick: () => retirerModele() }))));
+
+  const carte = el("article", { classe: "carte" }, el("h2", { texte: "Modèles" }));
+  const lignes = (donnees.modeles || []).concat(donnees.enregistres || []);
+  if (!lignes.length) carte.append(el("p", { classe: "aide", texte: "Catalogue vide." }));
+  for (const modele of lignes) carte.append(ligneModele(modele));
+  zone.append(carte);
+}
+
+function ligneModele(modele) {
+  const marques = [];
+  if (modele.defaut) marques.push("défaut");
+  if (modele.choisi) marques.push("choisi");
+  if (modele.source === "enregistre") marques.push("enregistré à la main");
+  return el("div", { classe: "ligne" },
+    el("div", {},
+      el("p", {}, el("strong", { texte: modele.id }), marques.length ? " (" + marques.join(", ") + ")" : ""),
+      el("p", { classe: "meta", texte: "Prix : " + prixModele(modele) + " · outils : " + outilsModele(modele) })),
+    el("button", { type: "button", texte: "Choisir", onclick: () => choisirModele(modele.id) }));
+}
+
+function cheminModele() {
+  if (etat.modeleTache) return "/tasks/" + etat.modeleTache + "/model";
+  if (etat.modeleProjet) return "/projects/" + etat.modeleProjet + "/model";
+  return null;
+}
+
+async function choisirModele(id) {
+  const chemin = cheminModele();
+  if (!chemin) {
+    bandeau("Choisis d'abord un projet.", "erreur", 8000);
+    return;
+  }
+  try {
+    const reponse = await api(chemin, { methode: "POST", corps: { modele: id } });
+    bandeau("Modèle choisi : " + reponse.choix.id + " (" + prixModele(reponse.choix) + ").", "ok", 8000);
+    await chargerModeles();
+    rendreModeles();
+  } catch (erreur) {
+    bandeau(erreur.message, "erreur", 10000);
+  }
+}
+
+async function retirerModele() {
+  const chemin = cheminModele();
+  if (!chemin) {
+    bandeau("Choisis d'abord un projet.", "erreur", 8000);
+    return;
+  }
+  try {
+    await api(chemin, { methode: "POST", corps: { modele: null } });
+    bandeau("Choix retiré : retour au choix suivant, puis au fournisseur par défaut.", "ok", 8000);
+    await chargerModeles();
+    rendreModeles();
+  } catch (erreur) {
+    bandeau(erreur.message, "erreur", 10000);
+  }
 }
 
 /* ---------- reglages ---------- */

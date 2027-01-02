@@ -8,6 +8,7 @@ Un critere par ligne (ou separes par « ; ») :
   fichier: <chemin>    le livrable multi-fichiers contient ce fichier
   sources_min: <n>     au moins n domaines distincts cites dans le livrable de recherche
   citations_verifiees  chaque citation est rechargee depuis sa source (permission acceder_web)
+  outils               la tache exige des appels d'outils : le modele choisi doit les supporter
 Toute autre ligne est un critere libre : il demande un jugement humain.
 """
 import re
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 @dataclass
 class Criterion:
     kind: str  # contient | min_mots | python_valide | executer_ok | fichier
-    #           | sources_min | citations_verifiees | humain
+    #           | sources_min | citations_verifiees | outils | humain
     arg: str
     raw: str
 
@@ -46,6 +47,9 @@ def parse_criteria(text: str) -> list[Criterion]:
             continue
         if raw.lower() == "citations_verifiees":
             out.append(Criterion("citations_verifiees", "", raw))
+            continue
+        if raw.lower() == "outils":
+            out.append(Criterion("outils", "", raw))
             continue
         if raw.lower() == "python_valide":
             out.append(Criterion("python_valide", "", raw))

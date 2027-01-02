@@ -4,7 +4,11 @@ Aucune interpretation ici : un statut reste le statut du coeur, une evaluation
 reste ce que les controles ont reellement mesure. Les « manques » sont extraits
 du rapport d'evaluation, jamais devines.
 """
+import os
+
+from ai_commander.config import settings
 from ai_commander.core.models import AuthDecision, TaskStatus, ValidationStatus
+from ai_commander.integrations import model_catalog
 
 
 def project(p) -> dict:
@@ -166,3 +170,62 @@ def inbox_item(store, project_row, task_row) -> dict:
     item["resume_controles"] = (item["evaluation"]["resume_controles"] if item["evaluation"]
                                 else {"ok": 0, "echec": 0, "non_verifiable": 0, "a_juger": 0})
     return item
+
+
+# ---- modeles : ce que l'application affiche avant de choisir
+def modele(store, model_id: str, fournisseur: str, defaut: bool = False, choisi: bool = False,
+           source: str = "instantane") -> dict:
+    """Un modele et ce qu'on sait de lui : prix par million, support des outils.
+
+    `prix_connu` est faux quand aucun prix n'est disponible : l'application doit alors dire
+    « cout inconnu », jamais afficher 0.
+    """
+    prices = model_catalog.prices_for(store, model_id)
+    gratuit = model_catalog.is_free(store, model_id)
+    return {"id": model_id, "fournisseur": fournisseur, "defaut": defaut, "choisi": choisi,
+            "source": source,
+            "prix_entree": prices[0] if prices else None,
+            "prix_sortie": prices[1] if prices else None,
+            "prix_connu": prices is not None,
+            "gratuit": gratuit,
+            "outils": model_catalog.tools_support(store, model_id)}
+
+
+def effectif(store, project_id: int | None = None, task_id: int | None = None) -> dict:
+    """Modele qui s'applique a ce projet ou cette tache, et d'ou vient le choix."""
+    found = model_catalog.resolve_for(store, project_id, task_id)
+    if found is None:
+        fournisseur = os.environ.get("AI_COMMANDER_PROVIDER", "anthropic").strip().lower()
+        connu = settings.prices_configured()
+        return {"portee": "defaut", "id": None, "modele": settings.llm_model(),
+                "fournisseur": fournisseur, "prix_entree": settings.price_in() if connu else None,
+                "prix_sortie": settings.price_out() if connu else None,
+                "prix_connu": connu, "outils": None}
+    portee, provider, model_id = found
+    return dict(modele(store, model_id, provider), portee=portee, modele=model_id)
+
+
+def catalogue_modeles(store, project_id: int | None = None, task_id: int | None = None) -> dict:
+    """Catalogue complet pour l'application : instantane, modeles enregistres, modele effectif.
+
+    Le meme identifiant peut apparaitre chez deux fournisseurs de l'instantane : il n'est liste
+    qu'une fois, avec le premier fournisseur qui le sert.
+    """
+    catalog = model_catalog.load_catalog()
+    choisi = model_catalog.selected_model(store)
+    vus: set[str] = set()
+    modeles: list[dict] = []
+    for name, provider in catalog.providers.items():
+        for entry in provider.models:
+            if entry.id in vus:
+                continue
+            vus.add(entry.id)
+            modeles.append(modele(store, entry.id, name, defaut=entry.is_default,
+                                  choisi=entry.id == choisi))
+    enregistres = [modele(store, row["model_id"], row["provider"],
+                          choisi=row["model_id"] == choisi, source="enregistre")
+                   for row in model_catalog.registered(store)]
+    return {"modeles": modeles, "enregistres": enregistres,
+            "effectif": effectif(store, project_id, task_id),
+            "instantane": {"date": catalog.snapshot_at, "source": catalog.source,
+                           "licence": catalog.license}}

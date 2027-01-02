@@ -97,7 +97,8 @@ CREATE TABLE IF NOT EXISTS usage_log (
     tokens_in INTEGER NOT NULL DEFAULT 0,
     tokens_out INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    tokens_estimated INTEGER NOT NULL DEFAULT 0
+    tokens_estimated INTEGER NOT NULL DEFAULT 0,
+    cost_unknown INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
@@ -146,12 +147,24 @@ CREATE TABLE IF NOT EXISTS standing_grants (
 -- Prix par million de jetons, lus chez le fournisseur (catalogue de modeles) et caches ici
 -- avec leur date de recuperation. Aucune valeur n'est inventee : une ligne absente veut dire
 -- « prix inconnu », et 0 n'est jamais enregistre (0 = non renseigne, convention du depot).
+-- Modeles enregistres a la main : hors instantane, hors liste du fournisseur. Leurs prix et
+-- leur support des outils sont ceux que l'utilisateur declare ; NULL veut dire « non renseigne ».
+CREATE TABLE IF NOT EXISTS custom_models (
+    model_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'openrouter',
+    price_in REAL,
+    price_out REAL,
+    supports_tools INTEGER,
+    free INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS model_prices (
     model_id TEXT PRIMARY KEY,
     provider TEXT NOT NULL DEFAULT '',
     price_in REAL NOT NULL,
     price_out REAL NOT NULL,
     supports_tools INTEGER NOT NULL DEFAULT 0,
+    free INTEGER NOT NULL DEFAULT 0,
     fetched_at TEXT NOT NULL,
     source TEXT NOT NULL
 );
@@ -183,13 +196,19 @@ class ProjectStore:
         if "projects" not in names:
             return  # base neuve : rien a sauvegarder
         pending = not {"memory_items", "standing_grants", "chat_sessions", "chat_messages",
-                       "model_prices"} <= names
+                       "model_prices", "custom_models"} <= names
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
+        if not pending and "custom_models" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(custom_models)")}
+            pending = "free" not in cols
+        if not pending and "model_prices" in names:
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
+            pending = "free" not in cols
         if not pending and "usage_log" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
-            pending = "tokens_estimated" not in cols
+            pending = not {"tokens_estimated", "cost_unknown"} <= cols
         if not pending and "authorizations" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
             pending = "revoked_at" not in cols
@@ -215,6 +234,14 @@ class ProjectStore:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(usage_log)")}
         if "tokens_estimated" not in cols:
             self.conn.execute("ALTER TABLE usage_log ADD COLUMN tokens_estimated INTEGER NOT NULL DEFAULT 0")
+        if "cost_unknown" not in cols:
+            self.conn.execute("ALTER TABLE usage_log ADD COLUMN cost_unknown INTEGER NOT NULL DEFAULT 0")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(model_prices)")}
+        if "free" not in cols:
+            self.conn.execute("ALTER TABLE model_prices ADD COLUMN free INTEGER NOT NULL DEFAULT 0")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(custom_models)")}
+        if "free" not in cols:
+            self.conn.execute("ALTER TABLE custom_models ADD COLUMN free INTEGER NOT NULL DEFAULT 0")
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(authorizations)")}
         if "revoked_at" not in cols:
             self.conn.execute("ALTER TABLE authorizations ADD COLUMN revoked_at TEXT")
@@ -253,18 +280,54 @@ class ProjectStore:
     # ---- prix des modeles (cache local du catalogue)
     def replace_model_prices(self, rows: list[dict], fetched_at: str, source: str) -> int:
         """Remplace la table de prix en une transaction : tout ou rien, jamais un melange
-        de deux lectures. Chaque ligne : model_id, provider, price_in, price_out, supports_tools."""
+        de deux lectures. Chaque ligne : model_id, provider, price_in, price_out,
+        supports_tools, free.
+
+        `free` est un fait distinct d'un prix : un modele publie a 0 est gratuit, un modele sans
+        prix n'a pas de ligne du tout. Les deux ne se confondent jamais.
+        """
         values = [
             (row["model_id"], row.get("provider", ""), float(row["price_in"]), float(row["price_out"]),
-             1 if row.get("supports_tools") else 0, fetched_at, source)
+             1 if row.get("supports_tools") else 0, 1 if row.get("free") else 0, fetched_at, source)
             for row in rows
         ]
         with self.conn:
             self.conn.execute("DELETE FROM model_prices")
             self.conn.executemany(
                 "INSERT INTO model_prices (model_id, provider, price_in, price_out, supports_tools,"
-                " fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)", values)
+                " free, fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
         return len(values)
+
+    # ---- modeles enregistres a la main (hors instantane)
+    def add_custom_model(self, model_id: str, provider: str, price_in: float | None,
+                         price_out: float | None, supports_tools: bool | None,
+                         free: bool = False) -> None:
+        """Enregistre ou met a jour un modele declare par l'utilisateur.
+
+        `free` est une declaration explicite : le modele est gratuit, distinct d'un modele dont
+        les prix ne sont pas renseignes.
+        """
+        self._exec(
+            "INSERT INTO custom_models (model_id, provider, price_in, price_out, supports_tools,"
+            " free, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(model_id) DO UPDATE SET"
+            " provider = excluded.provider, price_in = excluded.price_in,"
+            " price_out = excluded.price_out, supports_tools = excluded.supports_tools,"
+            " free = excluded.free",
+            (model_id, provider, price_in, price_out,
+             None if supports_tools is None else int(supports_tools), int(free), now_iso()),
+        )
+
+    def get_custom_model(self, model_id: str) -> dict | None:
+        r = self.conn.execute("SELECT * FROM custom_models WHERE model_id = ?", (model_id,)).fetchone()
+        return dict(r) if r else None
+
+    def list_custom_models(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM custom_models ORDER BY model_id")]
+
+    def delete_custom_model(self, model_id: str) -> bool:
+        cur = self.conn.execute("DELETE FROM custom_models WHERE model_id = ?", (model_id,))
+        self.conn.commit()
+        return cur.rowcount > 0
 
     def get_model_price(self, model_id: str) -> dict | None:
         r = self.conn.execute("SELECT * FROM model_prices WHERE model_id = ?", (model_id,)).fetchone()
@@ -506,12 +569,14 @@ class ProjectStore:
     # ---- consommation et couts
     def add_usage(self, project_id: int, producer_id: int | None, mission_id: int | None,
                   cost: float, estimated: bool, tokens_in: int = 0, tokens_out: int = 0,
-                  tokens_estimated: bool = False) -> None:
+                  tokens_estimated: bool = False, cost_unknown: bool = False) -> None:
+        """`cost_unknown` : le prix du modele n'etait pas connu. Le cout enregistre vaut 0 par
+        convention, mais il ne doit jamais s'afficher comme un appel gratuit."""
         self._insert(
             "INSERT INTO usage_log (project_id, producer_id, mission_id, cost, estimated, tokens_in, tokens_out, "
-            "created_at, tokens_estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "created_at, tokens_estimated, cost_unknown) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (project_id, producer_id, mission_id, cost, int(estimated), tokens_in, tokens_out, now_iso(),
-             int(tokens_estimated)),
+             int(tokens_estimated), int(cost_unknown)),
         )
 
     def total_spent(self, project_id: int) -> float:
@@ -524,7 +589,8 @@ class ProjectStore:
         rows = self.conn.execute(
             "SELECT COALESCE(p.name, '(planification)') AS producteur, COUNT(*) AS appels, "
             "SUM(u.cost) AS cout, SUM(u.estimated) AS estimes, SUM(u.tokens_in) AS tokens_in, "
-            "SUM(u.tokens_out) AS tokens_out, SUM(u.tokens_estimated) AS tokens_estimes "
+            "SUM(u.tokens_out) AS tokens_out, SUM(u.tokens_estimated) AS tokens_estimes, "
+            "SUM(u.cost_unknown) AS couts_inconnus "
             "FROM usage_log u LEFT JOIN producers p ON p.id = u.producer_id "
             "WHERE u.project_id = ? GROUP BY u.producer_id ORDER BY u.producer_id", (project_id,)
         ).fetchall()
@@ -536,7 +602,8 @@ class ProjectStore:
             "SELECT u.mission_id AS mission_id, m.task_id AS tache_id, "
             "COALESCE(p.name, '(aucun)') AS producteur, COUNT(*) AS appels, "
             "SUM(u.cost) AS cout, SUM(u.estimated) AS estimes, "
-            "SUM(u.tokens_in) AS tokens_in, SUM(u.tokens_out) AS tokens_out "
+            "SUM(u.tokens_in) AS tokens_in, SUM(u.tokens_out) AS tokens_out, "
+            "SUM(u.cost_unknown) AS couts_inconnus "
             "FROM usage_log u LEFT JOIN producers p ON p.id = u.producer_id "
             "LEFT JOIN missions m ON m.id = u.mission_id "
             "WHERE u.project_id = ? GROUP BY u.mission_id "

@@ -210,6 +210,16 @@ CATALOG: dict[str, dict[str, str]] = {
     },
 
     # ---- couts
+    "cout_inconnu": {
+        "fr": "cout inconnu",
+        "en": "cost unknown",
+        "ar": "التكلفة غير معروفة",
+    },
+    "cout_inconnu_detail": {
+        "fr": " (dont {n} appel(s) a cout inconnu)",
+        "en": " (of which {n} call(s) with unknown cost)",
+        "ar": " (منها {n} نداء بتكلفة غير معروفة)",
+    },
     "cout_ligne": {
         "fr": "  {producteur} : {appels} appel(s), cout {cout} ({estimes} estime(s)), tokens {entree}/{sortie}",
         "en": "  {producteur}: {appels} call(s), cost {cout} ({estimes} estimated), tokens {entree}/{sortie}",
@@ -646,43 +656,21 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "modeles_marque_sans_prix": {"fr": " [prix inconnu]", "en": " [price unknown]", "ar": " [السعر غير معروف]"},
     "modeles_marque_outils": {"fr": " [outils]", "en": " [tools]", "ar": " [أدوات]"},
-    "modeles_choisi": {
-        "fr": "Modele choisi : {modele}",
-        "en": "Selected model: {modele}",
-        "ar": "النموذج المختار: {modele}",
+    "modeles_marque_gratuit": {"fr": " [gratuit]", "en": " [free]", "ar": " [مجاني]"},
+    "modeles_prix_gratuit_ligne": {
+        "fr": "  {modele} : gratuit (publie a 0 par le fournisseur){outils}",
+        "en": "  {modele} : free (published at 0 by the provider){outils}",
+        "ar": "  {modele} : مجاني (منشور بسعر 0 من المزوّد){outils}",
+    },
+    "modele_prix_gratuit": {
+        "fr": "Prix : gratuit (le fournisseur publie ce modele a 0). Son cout est connu : 0.",
+        "en": "Price: free (the provider publishes this model at 0). Its cost is known: 0.",
+        "ar": "السعر: مجاني (ينشر المزوّد هذا النموذج بسعر 0). تكلفته معروفة: 0.",
     },
     "modeles_aucun_choisi": {
         "fr": "Aucun modele choisi : les prix de .env servent au calcul de cout.",
         "en": "No model selected: the .env prices are used for cost.",
         "ar": "لا نموذج مختار: أسعار .env تُستخدم في حساب التكلفة.",
-    },
-    "modeles_configure": {
-        "fr": "Modele configure (.env AI_COMMANDER_MODEL) : {modele}",
-        "en": "Configured model (.env AI_COMMANDER_MODEL): {modele}",
-        "ar": "النموذج المضبوط (.env AI_COMMANDER_MODEL): {modele}",
-    },
-    "modeles_ecart": {
-        "fr": "Ecart : le modele choisi n'est pas celui que tu appelles. Mets "
-              "AI_COMMANDER_MODEL={modele} dans .env pour que le calcul de cout decrive l'appel reel.",
-        "en": "Mismatch: the selected model is not the one you call. Set AI_COMMANDER_MODEL={modele} "
-              "in .env so the cost calculation describes the real call.",
-        "ar": "فرق: النموذج المختار ليس الذي تستدعيه. اضبط AI_COMMANDER_MODEL={modele} في .env "
-              "ليطابق حساب التكلفة النداء الفعلي.",
-    },
-    "modeles_base_catalogue": {
-        "fr": "Prix utilises : catalogue, modele {modele}, recuperes le {date}.",
-        "en": "Prices in use: catalog, model {modele}, fetched on {date}.",
-        "ar": "الأسعار المستخدمة: الكتالوج، النموذج {modele}، مُسترجعة في {date}.",
-    },
-    "modeles_base_env": {
-        "fr": "Prix utilises : .env, {entree} / {sortie} par million.",
-        "en": "Prices in use: .env, {entree} / {sortie} per million.",
-        "ar": "الأسعار المستخدمة: .env، {entree} / {sortie} لكل مليون.",
-    },
-    "modeles_base_aucune": {
-        "fr": "Prix utilises : aucun. Le cout reste inconnu et la regle « cout inconnu » s'applique.",
-        "en": "Prices in use: none. The cost stays unknown and the « unknown cost » rule applies.",
-        "ar": "الأسعار المستخدمة: لا شيء. التكلفة تبقى غير معروفة وقاعدة «التكلفة غير المعروفة» تُطبَّق.",
     },
     "modele_choisi_ok": {
         "fr": "Modele choisi : {modele} ({fournisseur}).",
@@ -690,12 +678,12 @@ CATALOG: dict[str, dict[str, str]] = {
         "ar": "النموذج المختار: {modele} ({fournisseur}).",
     },
     "modeles_rafraichis": {
-        "fr": "Prix recuperes : {priced} modeles avec prix, {sans_prix} sans prix, {hors} hors de "
-              "l'instantane. Date : {date}.",
-        "en": "Prices fetched: {priced} models with a price, {sans_prix} without, {hors} outside the "
-              "snapshot. Date: {date}.",
-        "ar": "الأسعار المُسترجعة: {priced} نموذجاً بسعر، {sans_prix} بلا سعر، {hors} خارج النسخة. "
-              "التاريخ: {date}.",
+        "fr": "Prix recuperes : {priced} modeles avec prix (dont {gratuits} gratuits), "
+              "{sans_prix} sans prix, {hors} hors de l'instantane. Date : {date}.",
+        "en": "Prices fetched: {priced} models with a price (of which {gratuits} free), "
+              "{sans_prix} without, {hors} outside the snapshot. Date: {date}.",
+        "ar": "الأسعار المُسترجعة: {priced} نموذجاً بسعر (منها {gratuits} مجاني)، {sans_prix} بلا سعر، "
+              "{hors} خارج النسخة. التاريخ: {date}.",
     },
     "modeles_prix_resume": {
         "fr": "Prix en cache : {n} modeles, recuperes le {date} ({source}).",
@@ -719,6 +707,194 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "No cached price for {modele}.",
         "ar": "لا سعر مخزن للنموذج {modele}.",
     },
+    "modeles_routage": {
+        "fr": "Les appels partent chez OpenRouter avec cet identifiant (cle OPENROUTER_API_KEY). "
+              "Sans choix, le fournisseur de .env (AI_COMMANDER_PROVIDER) reste la regle.",
+        "en": "Calls go to OpenRouter with this identifier (OPENROUTER_API_KEY). With no selection, "
+              "the .env provider (AI_COMMANDER_PROVIDER) remains the rule.",
+        "ar": "تُوجَّه النداءات إلى OpenRouter بهذا المعرّف (OPENROUTER_API_KEY). بدون اختيار، "
+              "يبقى مزوّد .env (AI_COMMANDER_PROVIDER) هو القاعدة.",
+    },
+    "modeles_filtre_outils": {
+        "fr": "Filtre : seuls les modeles dont le support des outils est etabli par les prix en cache.",
+        "en": "Filter: only models whose tool support is established by the cached prices.",
+        "ar": "تصفية: فقط النماذج التي يؤكد دعمها للأدوات السعر المخزّن.",
+    },
+    "modele_portee_tache": {
+        "fr": "choix de la tache",
+        "en": "task selection",
+        "ar": "اختيار المهمة",
+    },
+    "modele_portee_projet": {
+        "fr": "choix du projet",
+        "en": "project selection",
+        "ar": "اختيار المشروع",
+    },
+    "modele_portee_choix": {
+        "fr": "choix global",
+        "en": "global selection",
+        "ar": "الاختيار العام",
+    },
+    "modele_effectif_titre": {
+        "fr": "Modele effectif ({portee}) : {modele}, fournisseur {fournisseur}.",
+        "en": "Effective model ({portee}): {modele}, provider {fournisseur}.",
+        "ar": "النموذج الفعلي ({portee}): {modele}، المزوّد {fournisseur}.",
+    },
+    "modele_effectif_aucun": {
+        "fr": "Aucun modele du catalogue ne s'applique : fournisseur de .env ({fournisseur}), "
+              "modele {modele}.",
+        "en": "No catalog model applies: .env provider ({fournisseur}), model {modele}.",
+        "ar": "لا نموذج من الكتالوج ينطبق: مزوّد .env ({fournisseur})، النموذج {modele}.",
+    },
+    "modele_prix_catalogue": {
+        "fr": "Prix : {entree} / {sortie} par million de jetons (catalogue, recuperes le {date}).",
+        "en": "Price: {entree} / {sortie} per million tokens (catalog, fetched on {date}).",
+        "ar": "السعر: {entree} / {sortie} لكل مليون رمز (الكتالوج، مُسترجعة في {date}).",
+    },
+    "modele_prix_aucun": {
+        "fr": "Prix : aucun prix en cache pour ce modele. Son cout est inconnu, et la regle du cout "
+              "inconnu s'applique avant chaque appel (« commander modeles-rafraichir <projet> »).",
+        "en": "Price: no cached price for this model. Its cost is unknown, and the unknown-cost rule "
+              "applies before each call (« commander modeles-rafraichir <project> »).",
+        "ar": "السعر: لا سعر مخزّن لهذا النموذج. تكلفته غير معروفة، وقاعدة التكلفة غير المعروفة "
+              "تُطبَّق قبل كل نداء (« commander modeles-rafraichir <projet> »).",
+    },
+    "modele_outils_oui": {
+        "fr": "Appels d'outils : supportes.",
+        "en": "Tool calls: supported.",
+        "ar": "نداءات الأدوات: مدعومة (السعر المخزّن).",
+    },
+    "modele_outils_non": {
+        "fr": "Appels d'outils : non supportes. Ce modele ne doit pas servir la ou les outils sont "
+              "necessaires (critere « outils »).",
+        "en": "Tool calls: not supported. This model must not be used where tools are needed "
+              "(« outils » criterion).",
+        "ar": "نداءات الأدوات: غير مدعومة. لا يجوز استخدام هذا النموذج حيث تلزم الأدوات "
+              "(معيار « outils »).",
+    },
+    "modele_outils_inconnu": {
+        "fr": "Appels d'outils : inconnu (ni declare, ni dans les prix en cache). Recupere les prix "
+              "(« commander modeles-rafraichir <projet> ») ou declare-le a l'enregistrement, avant "
+              "de l'utiliser la ou les outils sont necessaires.",
+        "en": "Tool calls: unknown (neither declared nor in the cached prices). Fetch the prices "
+              "(« commander modeles-rafraichir <project> ») or declare it when registering, before "
+              "using it where tools are needed.",
+        "ar": "نداءات الأدوات: غير معروفة (لا سعر مخزّن). استرجع الأسعار قبل استخدامه حيث تلزم الأدوات.",
+    },
+    "modele_projet_ok": {
+        "fr": "Modele du projet #{projet} : {modele} ({fournisseur}). Les taches sans choix propre "
+              "l'utilisent ; une tache peut avoir le sien (« commander modele-tache »).",
+        "en": "Project #{projet} model: {modele} ({fournisseur}). Tasks without their own selection "
+              "use it; a task can have its own (« commander modele-tache »).",
+        "ar": "نموذج المشروع #{projet}: {modele} ({fournisseur}). المهام بلا اختيار خاص تستخدمه؛ "
+              "ويمكن لمهمة أن يكون لها اختيارها (« commander modele-tache »).",
+    },
+    "modele_tache_ok": {
+        "fr": "Modele de la tache #{tache} : {modele} ({fournisseur}). Il l'emporte sur le projet.",
+        "en": "Task #{tache} model: {modele} ({fournisseur}). It wins over the project.",
+        "ar": "نموذج المهمة #{tache}: {modele} ({fournisseur}). له الأولوية على المشروع.",
+    },
+    "modele_retire_projet": {
+        "fr": "Choix du projet #{projet} retire : il retombe sur le choix global, puis sur .env.",
+        "en": "Project #{projet} selection removed: it falls back to the global selection, then .env.",
+        "ar": "أُزيل اختيار المشروع #{projet}: يعود إلى الاختيار العام ثم إلى .env.",
+    },
+    "modele_retire_tache": {
+        "fr": "Choix de la tache #{tache} retire : elle retombe sur le projet, puis sur le choix "
+              "global, puis sur .env.",
+        "en": "Task #{tache} selection removed: it falls back to the project, then the global "
+              "selection, then .env.",
+        "ar": "أُزيل اختيار المهمة #{tache}: تعود إلى المشروع ثم الاختيار العام ثم .env.",
+    },
+    "err_modele_manquant": {
+        "fr": "Donne un identifiant de modele, ou --aucun pour retirer le choix.",
+        "en": "Give a model identifier, or --aucun to remove the selection.",
+        "ar": "أعطِ معرّف نموذج، أو --aucun لإزالة الاختيار.",
+    },
+    "err_modele_cible": {
+        "fr": "Donne --projet <id> ou --tache <id>.",
+        "en": "Give --projet <id> or --tache <id>.",
+        "ar": "أعطِ --projet <id> أو --tache <id>.",
+    },
+    "err_fournisseur_sans_client": {
+        "fr": "Fournisseur « {fournisseur} » : aucun client dans ce depot pour {modele}. Seul "
+              "OpenRouter est branche ; choisis un identifiant servi par OpenRouter.",
+        "en": "Provider « {fournisseur} »: no client in this repository for {modele}. Only "
+              "OpenRouter is wired; pick an identifier served by OpenRouter.",
+        "ar": "المزوّد « {fournisseur} »: لا عميل في هذا المستودع للنموذج {modele}. OpenRouter وحده "
+              "موصول؛ اختر معرّفاً يخدمه OpenRouter.",
+    },
+    "err_modele_sans_outils": {
+        "fr": "Le modele {modele} ne supporte pas les appels d'outils (prix en cache). Cette tache "
+              "les exige : choisis un modele qui les supporte (« commander modeles --outils »).",
+        "en": "Model {modele} does not support tool calls (cached prices). This task requires them: "
+              "pick a model that supports them (« commander modeles --outils »).",
+        "ar": "النموذج {modele} لا يدعم نداءات الأدوات (السعر المخزّن). هذه المهمة تتطلبها: اختر "
+              "نموذجاً يدعمها (« commander modeles --outils »).",
+    },
+    "err_outils_inconnus": {
+        "fr": "Support des appels d'outils inconnu pour {modele} : aucun prix en cache. Recupere-les "
+              "(« commander modeles-rafraichir <projet> ») avant de l'utiliser sur une tache qui "
+              "exige des outils.",
+        "en": "Tool-call support unknown for {modele}: no cached price. Fetch them "
+              "(« commander modeles-rafraichir <project> ») before using it on a task that needs tools.",
+        "ar": "دعم نداءات الأدوات غير معروف للنموذج {modele}: لا سعر مخزّن. استرجعها "
+              "(« commander modeles-rafraichir <projet> ») قبل استخدامه في مهمة تتطلب أدوات.",
+    },
+    "modele_ajoute": {
+        "fr": "Modele enregistre a la main : {modele} ({fournisseur}). Il est selectionnable et "
+              "appelable comme ceux de l'instantane.",
+        "en": "Model registered by hand: {modele} ({fournisseur}). It can be selected and called "
+              "like the snapshot ones.",
+        "ar": "سُجِّل النموذج يدوياً: {modele} ({fournisseur}). يمكن اختياره واستدعاؤه كالنماذج الأخرى.",
+    },
+    "modele_retire": {
+        "fr": "Modele enregistre retire : {modele}. Un choix qui le visait ne resout plus et sera "
+              "refuse au lancement.",
+        "en": "Registered model removed: {modele}. A selection pointing at it no longer resolves and "
+              "will be refused at launch.",
+        "ar": "أُزيل النموذج المسجَّل: {modele}. الاختيار الذي يشير إليه لن يُحلّ وسيُرفض عند الإطلاق.",
+    },
+    "modele_prix_enregistre": {
+        "fr": "Prix : {entree} / {sortie} par million de jetons (declares a la main le {date}).",
+        "en": "Price: {entree} / {sortie} per million tokens (declared by hand on {date}).",
+        "ar": "السعر: {entree} / {sortie} لكل مليون رمز (مُعلَنة يدوياً في {date}).",
+    },
+    "modeles_enregistres_entete": {
+        "fr": "  Enregistres a la main (hors instantane) :",
+        "en": "  Registered by hand (outside the snapshot):",
+        "ar": "  مسجَّلة يدوياً (خارج النسخة):",
+    },
+    "err_modele_deja_instantane": {
+        "fr": "{modele} est deja dans l'instantane : il n'y a rien a enregistrer. Ses prix se "
+              "recuperent avec « commander modeles-rafraichir <projet> ».",
+        "en": "{modele} is already in the snapshot: nothing to register. Its prices come from "
+              "« commander modeles-rafraichir <project> ».",
+        "ar": "{modele} موجود في النسخة: لا شيء لتسجيله. تُسترجَع أسعاره بـ "
+              "« commander modeles-rafraichir <projet> ».",
+    },
+    "err_gratuit_et_prix": {
+        "fr": "--gratuit et des prix declares ne vont pas ensemble : un modele gratuit a des prix "
+              "a 0, sans les saisir.",
+        "en": "--gratuit and declared prices do not go together: a free model has prices of 0, "
+              "without typing them.",
+        "ar": "--gratuit والأسعار المُعلَنة لا يجتمعان: النموذج المجاني أسعاره 0، دون إدخالها.",
+    },
+    "err_prix_incomplet": {
+        "fr": "Donne les deux prix (entree et sortie, par million de jetons), ou aucun des deux.",
+        "en": "Give both prices (input and output, per million tokens), or neither.",
+        "ar": "أعطِ السعرين (الإدخال والإخراج لكل مليون رمز)، أو لا شيء.",
+    },
+    "err_modele_absent": {
+        "fr": "Aucun modele enregistre a la main sous le nom {modele}.",
+        "en": "No model registered by hand under the name {modele}.",
+        "ar": "لا نموذج مسجَّل يدوياً بهذا الاسم {modele}.",
+    },
+    "err_outils_contradictoires": {
+        "fr": "Choisis --outils ou --sans-outils, pas les deux.",
+        "en": "Choose --outils or --sans-outils, not both.",
+        "ar": "اختر --outils أو --sans-outils، وليس الاثنين.",
+    },
     "err_modele_inconnu": {
         "fr": "Modele inconnu : {modele}. Proches : {proches} (voir « commander modeles »).",
         "en": "Unknown model: {modele}. Close matches: {proches} (see « commander modeles »).",
@@ -741,6 +917,17 @@ CATALOG: dict[str, dict[str, str]] = {
     },
 
     # ---- erreurs traduites (levees par le CORE ou le chat)
+    "err_cout_inconnu_modele": {
+        "fr": "Prix du modele {modele} non recupere : aucun appel facture ne demarre dessus. Recupere "
+              "les prix (« commander modeles-rafraichir <projet> ») ou approuve explicitement cette "
+              "action (« commander auth-decide {id} approve »), valable {heures} h.",
+        "en": "Price of model {modele} not fetched: no billed call starts on it. Fetch the prices "
+              "(« commander modeles-rafraichir <project> ») or approve this action explicitly "
+              "(« commander auth-decide {id} approve »), valid {heures} h.",
+        "ar": "سعر النموذج {modele} غير مُسترجَع: لا نداء مدفوع يبدأ عليه. استرجع الأسعار "
+              "(« commander modeles-rafraichir <projet> ») أو وافق صراحة على هذا الإجراء "
+              "(« commander auth-decide {id} approve »)، صالح {heures} ساعة.",
+    },
     "err_cout_inconnu_avertissement": {
         "fr": "Prix non configures (AI_COMMANDER_PRICE_IN / AI_COMMANDER_PRICE_OUT a 0, et aucun prix en "
               "cache pour le modele choisi) : le cout de cette action est inconnu ({quoi}), donc rien ne "

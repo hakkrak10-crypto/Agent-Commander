@@ -86,7 +86,7 @@ Le code :
     |   |-- clip.py                    brief clip 10 s, tentative unique, refus gere sans mensonge
     |   `-- runner.py                  enchaine choix, depot, attente et verdict pour la CLI
     |-- integrations/                  les services externes
-    |   |-- llm.py                     clients Anthropic et Gemini (urllib), LLM factice pour les tests
+    |   |-- llm.py                     clients Anthropic, Gemini et OpenRouter (urllib), LLM factice pour les tests
     |   |-- model_catalog.py           catalogue de modeles : liste statique, choix, prix reels caches
     |   |-- model-catalog.json         instantane du catalogue hermes-agent (MIT), repris tel quel
     |   |-- MODEL-CATALOG.md           provenance, date, licence et limites de cet instantane
@@ -95,7 +95,7 @@ Le code :
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 62 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 67 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -205,13 +205,56 @@ ses protections (SSRF, redirections, taille, duree). La lecture est explicite, j
 
 Les prix sont convertis en prix par million de jetons (entree et sortie) et alimentent la table
 utilisee par le calcul de cout : `Commander.current_prices()` renvoie les prix du modele choisi
-quand ils sont en cache, sinon ceux de `.env`. Un modele sans prix reste a cout inconnu : la regle
-du cout inconnu s'applique sans changement, et un prix a 0 n'est jamais enregistre (0 veut dire
-« non renseigne », pas « gratuit »).
+quand ils sont en cache, sinon ceux de `.env`.
 
-Le modele choisi fixe la base du calcul de cout ; le modele reellement appele reste
-`AI_COMMANDER_MODEL`. `commander modeles` affiche les deux et signale l'ecart, plutot que de
-laisser un chiffre qui ne decrit pas l'appel reel.
+Gratuit et inconnu ne se confondent jamais. Un modele que le fournisseur publie a 0 est **gratuit** :
+c'est un prix connu, il est marque comme tel (colonne `free`), il s'affiche « gratuit », et il ne
+declenche pas l'approbation du cout inconnu. Un modele sans prix publie reste a **cout inconnu** :
+la regle du cout inconnu s'applique avant l'appel. Un modele sans prix n'est jamais suppose gratuit.
+Les modeles gratuits d'OpenRouter sont limites en debit (de l'ordre de 50 requetes par jour sans
+credit achete) : une reponse 429 le dit clairement au lieu d'echouer en silence.
+
+## Orchestrateur multi-modeles
+
+Un modele du catalogue n'est pas qu'une base de prix : il est appele. Les identifiants de
+l'instantane sont servis par OpenRouter (`https://openrouter.ai/api/v1/chat/completions`, API
+compatible OpenAI), avec la cle `OPENROUTER_API_KEY` de `.env`. Cette cle n'apparait ni dans le
+journal, ni dans une erreur : un echec ne rapporte que le statut HTTP et le corps du fournisseur.
+
+Le choix le plus precis gagne, et rien d'autre ne decide :
+
+    commander modele-choisir <id>              # choix global
+    commander modele-projet <projet> <id>      # pour un projet
+    commander modele-tache <tache> <id>        # pour une tache : il l'emporte sur le projet
+    commander modele-effectif --projet 1       # qui est appele, et d'ou vient ce choix
+
+Deux taches d'un meme projet peuvent donc partir sur deux modeles differents. `--aucun` retire un
+choix et fait retomber sur le suivant. Sans aucun choix, `AI_COMMANDER_PROVIDER` reprend la main :
+Anthropic et Gemini fonctionnent exactement comme avant.
+
+Un modele absent de l'instantane s'enregistre a la main, avec ce que tu sais de lui :
+
+    commander modele-ajouter mon-fournisseur/mon-modele --prix-entree 0.5 --prix-sortie 1.5 --outils
+    commander modele-retirer mon-fournisseur/mon-modele
+
+Les prix et le support des outils sont facultatifs : sans prix, le modele reste a cout inconnu et la
+regle s'applique ; sans support declare, il est « inconnu » et refuse sur une tache qui exige des
+outils. `--gratuit` declare un modele gratuit (prix 0 connus, aucune approbation) : c'est une
+declaration explicite, distincte d'un prix a 0 laisse « non renseigne ». Il est marque comme enregistre a la main, distinct de l'instantane, et se choisit comme les
+autres. Un fournisseur sans client ici est refuse, et un identifiant deja dans l'instantane aussi.
+
+Le cout se calcule avec les prix en cache de ce modele. Un modele sans prix en cache n'emprunte pas
+ceux de `.env` (ils decrivent un autre fournisseur) : son cout est inconnu, la regle du cout
+inconnu s'applique avant l'appel, et la depense est enregistree comme inconnue, jamais comme zero.
+
+Le budget se verifie avant l'appel, sur une borne haute : entree estimee au nombre de mots du brief,
+sortie au plafond demande, avec les prix du modele effectif. Un modele cher sur une tache a petit
+budget est refuse sans qu'aucun appel ne parte, comme pour la discussion et la planification.
+
+Une tache qui declare le critere `outils` exige un modele dont le support des appels d'outils est
+etabli par les prix en cache : sinon la mission est refusee au lancement, avec la raison.
+`commander modeles --outils` filtre la liste sur ce critere, et `--outils` sur une commande de
+choix refuse un modele qui ne le remplit pas.
 
 ## Memoire (6 categories : session, projet, preferences, strategique, documentaire, contexte)
 
@@ -274,7 +317,7 @@ en francais, une donnee enregistree ne change pas de langue apres coup ; et `com
 ## Criteres d'acceptation
 
     contient: <texte> | min_mots: <n> | python_valide | executer_ok | fichier: <chemin>
-    sources_min: <n> | citations_verifiees
+    sources_min: <n> | citations_verifiees | outils
 Toute autre ligne = critere libre (ton jugement).
 
 ## Autres commandes
@@ -519,6 +562,7 @@ La duree d'une approbation se regle avec `AI_COMMANDER_AUTH_APPROVAL_HOURS` (heu
 | `fichier: <chemin>` | le livrable multi-fichiers contient ce fichier | oui |
 | `sources_min: <n>` | le livrable de recherche cite au moins n domaines distincts | oui |
 | `citations_verifiees` | chaque citation est rechargee depuis sa source et retrouvee mot pour mot ; exige `acceder_web` | oui, avec permission |
+| `outils` | la tache exige des appels d'outils : le modele choisi doit les supporter (prix en cache), sinon la mission est refusee au lancement | oui |
 | toute autre ligne | rien n'est calcule : jugement humain, liste a part dans le rapport | non |
 
 Un critere par ligne ou separes par `;`. Un tiret ou une puce en debut de ligne est ignore.
@@ -572,8 +616,13 @@ Modeles et prix :
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `modeles [--fournisseur <nom>]` | liste les fournisseurs et leurs modeles (instantane), marque le defaut et le choix, montre les prix deja en cache |
-| `modele-choisir <id>` | choisit un modele du catalogue ; un identifiant inconnu est refuse avec les proches |
+| `modeles [--fournisseur <nom>] [--outils]` | liste les fournisseurs et leurs modeles (instantane), marque le defaut, le choix, « gratuit » et les prix deja en cache ; `--outils` ne garde que les modeles dont les outils sont etablis |
+| `modele-choisir <id> [--outils]` | choisit le modele global ; un identifiant inconnu est refuse avec les proches |
+| `modele-projet <projet> <id> [--aucun] [--outils]` | modele d'un projet : les taches sans choix propre l'utilisent |
+| `modele-tache <tache> <id> [--aucun] [--outils]` | modele d'une tache : il l'emporte sur le projet |
+| `modele-effectif --projet <id> \| --tache <id>` | modele qui s'applique, sa portee, ses prix et son support des outils |
+| `modele-ajouter <id> [--fournisseur] [--prix-entree] [--prix-sortie] [--outils\|--sans-outils] [--gratuit]` | enregistre a la main un modele hors instantane |
+| `modele-retirer <id>` | retire un modele enregistre a la main |
 | `modeles-prix [--modele <id>] [--tous]` | prix en cache (par million de jetons) et leur date de recuperation |
 | `modeles-rafraichir <projet>` | lit les prix chez OpenRouter et les met en cache (permission `acceder_web`, lecture explicite) |
 

@@ -106,6 +106,11 @@ button.danger { background: var(--rouge); border-color: var(--rouge); color: #ff
 button.lien { border: 0; background: none; color: var(--bleu); padding: .2rem 0; }
 
 .ligne { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+
+select {
+  font: inherit; border: 1px solid var(--gris-clair); background: var(--blanc); color: var(--encre);
+  border-radius: 9px; padding: .5rem .6rem; font-size: .88rem; max-width: 100%;
+}
 .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 
 .pastille {

@@ -105,20 +105,29 @@ def _setting_key(project_id: int) -> str:
     return f"plan:{project_id}"
 
 
-def propose_plan(llm: LLMClient, commander: Commander, project_id: int) -> Plan:
-    """Demande un plan au LLM, le valide et le garde EN ATTENTE de validation."""
+def propose_plan(llm: LLMClient, commander: Commander, project_id: int,
+                 model_id: str | None = None) -> Plan:
+    """Demande un plan au LLM, le valide et le garde EN ATTENTE de validation.
+
+    `model_id` : modele du catalogue reellement appele (None : fournisseur de .env). Il decide
+    de la base de prix, pour que le cout decrive l'appel et pas un autre fournisseur.
+    """
     commander.ensure_running()
     prompt = _project_prompt(commander, project_id)
-    prices = commander.current_prices()          # catalogue pour le modele choisi, sinon .env
+    if model_id:
+        prices = commander.prices_for_model(model_id) or (0.0, 0.0)
+    else:
+        prices = commander.current_prices()      # catalogue pour le modele choisi, sinon .env
     if is_billable(llm):
         # Prix non configures : avertissement unique, puis blocage jusqu'a approbation.
-        commander.ensure_known_cost(project_id, "planification par le LLM")
+        commander.ensure_known_cost(project_id, "planification par le LLM", model_id=model_id)
         # Budget verifie AVANT l'appel : la planification coute de l'argent elle aussi.
         commander.ensure_budget(project_id, estimate_call_cost(prompt, MAX_TOKENS, prices),
                                 "planification par le LLM")
     response = llm.complete(PLAN_SYSTEM, prompt, max_tokens=MAX_TOKENS)
     commander.store.add_usage(
-        project_id, None, None, cost_of(response, prices), False, response.tokens_in, response.tokens_out
+        project_id, None, None, cost_of(response, prices), False, response.tokens_in, response.tokens_out,
+        cost_unknown=bool(model_id) and commander.prices_for_model(model_id) is None,
     )
     plan = parse_plan(response.text)
     commander.store.set_setting(_setting_key(project_id), json.dumps(asdict(plan), ensure_ascii=False))
