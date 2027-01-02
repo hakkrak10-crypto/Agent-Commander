@@ -179,6 +179,8 @@ class VerificationEngine:
             return _check(c.raw, "auto", "echec", f"Execution refusee : {exc}")
         if result.timed_out:
             return _check(c.raw, "auto", "echec", "Delai maximal depasse")
+        if result.limit_reached:
+            return _check(c.raw, "auto", "echec", result.limit_text)
         if result.ok:
             return _check(c.raw, "auto", "ok", f"code de sortie 0 ({result.duration}s)")
         tail = (result.stderr.strip().splitlines() or ["(aucune sortie d'erreur)"])[-1][:200]

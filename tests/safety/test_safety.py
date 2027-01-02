@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 from ai_commander.core.commander import Commander
 from ai_commander.core.errors import PermissionDenied, SandboxError, StopActive
 from ai_commander.execution.command_gateway import ACTION_RUN, CommandGateway
-from ai_commander.execution.sandbox import Sandbox
+from ai_commander.execution.sandbox import Sandbox, tree_usage
 from ai_commander.integrations.llm import FakeLLM
 from ai_commander.intelligence import planner
 from ai_commander.memory.project_store import ProjectStore
@@ -145,6 +146,123 @@ class SandboxEscapeTest(unittest.TestCase):
             sb.write_file("d2/b.py", "open('d1/a.py', 'w').write('modifie')")
             sb.run(["python3", "d2/b.py"])
             self.assertEqual((sb.workspace / "d1/a.py").read_text(), "original")
+
+
+FORK_BOMB = (
+    "import os, time\n"
+    "for _ in range(100000):\n"
+    "    try:\n"
+    "        os.fork()\n"
+    "    except OSError:\n"
+    "        time.sleep(0.05)\n"
+    "    else:\n"
+    "        time.sleep(0.02)\n"
+)
+
+FILL_DISK = (
+    "bloc = b'x' * (1024 * 1024)\n"
+    "n = 0\n"
+    "while True:\n"
+    "    n += 1\n"
+    "    with open('gros-%d.bin' % n, 'wb') as f:\n"
+    "        f.write(bloc)\n"
+)
+
+MANY_FILES = (
+    "n = 0\n"
+    "while True:\n"
+    "    n += 1\n"
+    "    with open('petit-%d' % n, 'w') as f:\n"
+    "        f.write('x')\n"
+)
+
+
+class SandboxLimitTest(unittest.TestCase):
+    """Plafonds de processus et d'espace disque : une evasion echoue proprement.
+
+    Chaque test verifie trois choses : l'execution s'arrete, la cause est nommee,
+    et une execution normale repasse juste apres. Ce dernier point est la preuve
+    que ni la machine ni le lanceur de tests n'ont ete emportes : si des
+    processus ou des fichiers survivaient, l'execution suivante echouerait.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def _sandbox(self, **options):
+        sb = Sandbox(self.tmp.name, **options)
+        if not sb.isolated:
+            self.skipTest("bwrap indisponible sur cette machine")
+        return sb
+
+    def _after_a_normal_run_works(self, sb):
+        sb.reset_subdir("apres")
+        sb.write_file("apres/apres.py", "print('apres')\n")
+        self.assertTrue(sb.run(["python3", "apres/apres.py"]).ok)
+
+    def test_fork_bomb_is_stopped_and_named(self):
+        sb = self._sandbox(timeout=15, max_processes=24)
+        sb.write_file("bombe.py", FORK_BOMB)
+        result = sb.run(["python3", "bombe.py"])
+        self.assertFalse(result.ok)
+        self.assertEqual(result.limit_reached, "processus")
+        self.assertLess(result.duration, 10)
+        # Le lanceur de tests fourche encore : le plafond ne l'a pas atteint.
+        self.assertEqual(subprocess.run(["true"], capture_output=True).returncode, 0)
+        self._after_a_normal_run_works(sb)
+
+    def test_many_files_cannot_fill_the_disk(self):
+        sb = self._sandbox(timeout=15, max_disk_mb=8)
+        sb.write_file("remplissage.py", FILL_DISK)
+        result = sb.run(["python3", "remplissage.py"])
+        self.assertFalse(result.ok)
+        self.assertIn(result.limit_reached, ("disque", "espace_libre"))
+        self.assertLess(result.duration, 10)
+        used, _files = tree_usage(Path(self.tmp.name))
+        # Le plafond est un seuil de coupure, pas un quota : entre deux mesures
+        # l'ecriture continue, bornee par ce que la machine ecrit en 5 ms. On
+        # verifie donc que le disque ne s'est pas rempli, pas qu'il s'est arrete
+        # a l'octet pres.
+        self.assertLessEqual(used, 128 * 1024 * 1024, "le disque a continue de se remplir")
+        self._after_a_normal_run_works(sb)
+
+    def test_many_small_files_hit_the_file_cap(self):
+        sb = self._sandbox(timeout=15, max_files=200)
+        sb.write_file("petits.py", MANY_FILES)
+        result = sb.run(["python3", "petits.py"])
+        self.assertFalse(result.ok)
+        self.assertEqual(result.limit_reached, "fichiers")
+        self._after_a_normal_run_works(sb)
+
+    def test_one_huge_file_stays_bounded_by_the_kernel(self):
+        sb = self._sandbox(timeout=10, max_file_mb=10)
+        sb.write_file("gros.py", "with open('gros.bin', 'wb') as f:\n    f.write(b'x' * (20 * 1024 * 1024))\n")
+        result = sb.run(["python3", "gros.py"])
+        self.assertFalse(result.ok)
+        self.assertLessEqual((Path(self.tmp.name) / "gros.bin").stat().st_size, 10 * 1024 * 1024)
+
+    def test_refuses_to_start_when_the_machine_has_no_room(self):
+        sb = self._sandbox(min_free_mb=10 ** 9)
+        sb.write_file("ok.py", "print('x')\n")
+        with self.assertRaises(SandboxError):
+            sb.run(["python3", "ok.py"])
+
+    def test_refuses_to_start_when_the_workspace_is_already_over(self):
+        sb = self._sandbox(max_files=2)
+        for index in range(3):
+            sb.write_file(f"f{index}.py", "x = 1\n")
+        with self.assertRaises(SandboxError):
+            sb.run(["python3", "f0.py"])
+
+    def test_normal_code_still_runs_under_every_limit(self):
+        sb = self._sandbox(timeout=5, max_processes=32, max_disk_mb=64, max_files=500)
+        sb.write_file("ok.py", "print('bonjour')\n")
+        result = sb.run(["python3", "ok.py"])
+        self.assertTrue(result.ok)
+        self.assertEqual(result.stdout.strip(), "bonjour")
+        self.assertIsNone(result.limit_reached)
+
 
 
 if __name__ == "__main__":

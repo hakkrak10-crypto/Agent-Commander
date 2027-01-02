@@ -14,6 +14,12 @@ par un bac a sable bubblewrap. Sans `bwrap` installe et capable de demarrer,
 l'execution est **refusee** : aucune commande ne part sans isolation. C'est
 volontaire, et c'est ce que verifient les tests de `tests/safety/`.
 
+Une execution est aussi bornee : 10 s, 512 Mo de memoire, 10 Mo par fichier,
+64 processus, 256 Mo et 2000 fichiers au total, et 1 Go d'espace libre garde sur
+la machine. Une fourche qui se multiplie ou un remplissage du disque sont arretes
+et nommes, pas subis. Le detail des mecanismes et de leurs limites est dans
+`docs/SPEC-BAC-A-SABLE-LIMITES.md`.
+
 ## Verifier
 
     uv run python -m unittest discover -s tests -t . -v      # 334 tests
@@ -37,6 +43,7 @@ Le depot, a la racine :
     |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
     |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.14
     |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
+    |   |-- SPEC-BAC-A-SABLE-LIMITES.md      plafonds du bac a sable : menaces, mecanismes, valeurs, limites
     |   `-- API-HTTP.md                      API HTTP v0.14 : jeton, proxy public, page mobile
     |-- android/                             application Android v0.14 : file de validation, APK par GitHub Actions
     |-- scripts/                             reserve (vide, un .gitkeep)
@@ -69,7 +76,7 @@ Le code :
     |   |-- adapters.py                simulated, llm, kiro, muse
     |   `-- contracts.py               MissionRequest, MissionResult, interface d'adaptateur
     |-- execution/                     l'execution controlee
-    |   |-- sandbox.py                 bubblewrap obligatoire, liste blanche, pas de shell, limites, delai
+    |   |-- sandbox.py                 bubblewrap obligatoire, liste blanche, pas de shell, plafonds, delai
     |   `-- command_gateway.py         seule voie vers le bac a sable (arret + permission + journal)
     |-- memory/                        la memoire du projet
     |   |-- project_store.py           stockage SQLite : projets, taches, missions, livrables, journal, memoire
@@ -384,7 +391,7 @@ Tout l'etat vit dans une base SQLite unique (`data/commander.db`) : projets, obj
 | Arret d'urgence | missions, commandes, attente d'un producteur | `stop` bloque tout depart et interrompt l'attente ; `resume` leve l'arret |
 | Memoire sans secrets | toute ecriture en memoire | motifs de cles, jetons et mots de passe refuses ; 2000 caracteres au plus ; lecon apprise seulement apres correction ou blocage |
 | Evaluation honnete | chaque livrable | l'annonce du producteur est comparee aux controles ; le jugement humain est liste a part |
-| Bac a sable | execution de code | isolation bubblewrap obligatoire : `/usr` en lecture seule, seul le dossier de travail visible, pas de reseau ; sans `bwrap` fonctionnel l'execution est refusee, sans repli. En plus : liste blanche (python3), pas de shell, options `-c` et `-m` refusees, chemins bornes au dossier, limites CPU / memoire / taille de fichier, delai de 10 s |
+| Bac a sable | execution de code | isolation bubblewrap obligatoire : `/usr` en lecture seule, seul le dossier de travail visible, pas de reseau ; sans `bwrap` fonctionnel l'execution est refusee, sans repli. En plus : liste blanche (python3), pas de shell, options `-c` et `-m` refusees, chemins bornes au dossier, limites CPU / memoire / taille de fichier, delai de 10 s. Et depuis la v0.14 : plafond de processus (64, chien de garde) et plafond d'espace disque (256 Mo et 2000 fichiers, plus 1 Go d'espace libre garde) ; la limite atteinte est nommee, l'arbre est tue (`docs/SPEC-BAC-A-SABLE-LIMITES.md`) |
 | Autopilot sans validation | mode autorise | enchaine envoi, verification et correction dans le perimetre, s'arrete des qu'une autorisation, le budget ou la limite manque, et ne valide jamais |
 | Contexte emotionnel isole | analyse du ton | n'importe ni le CORE ni les autorisations (un test le verifie) ; indice temporaire, 4 h par defaut, 24 h au plus |
 

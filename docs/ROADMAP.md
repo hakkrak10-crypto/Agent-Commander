@@ -4,7 +4,9 @@
 2. Provoquer un vrai echec avec un vrai producteur (critere impossible) pour tester `correct` et `autopilot`.
 3. Isolation forte de Kiro et de l'execution de code long (compte dedie ou conteneur) si les missions s'allongent.
    L'execution de code courte est desormais sous bubblewrap et refusee sans lui ; bwrap n'est pas
-   une machine virtuelle, le noyau reste partage.
+   une machine virtuelle, le noyau reste partage. Les plafonds de processus et d'espace disque sont
+   faits (docs/SPEC-BAC-A-SABLE-LIMITES.md) ; il reste, si les missions s'allongent, un compte dedie
+   ou un conteneur avec cgroups (memoire residente et quota disque reels, pas un seuil de coupure).
 4. Prix reels dans `.env` (AI_COMMANDER_PRICE_IN / _OUT) pour des couts LLM reels. Depuis la v0.13,
    leur absence ne passe plus inapercue : un avertissement unique, puis blocage jusqu'a approbation.
    Depuis la v0.14, le budget est verifie avant chaque depense, planification et discussion comprises.

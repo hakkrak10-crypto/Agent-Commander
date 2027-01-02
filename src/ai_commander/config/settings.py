@@ -83,6 +83,53 @@ def authorization_hours() -> float:
     return _positive_hours("AI_COMMANDER_AUTH_APPROVAL_HOURS", DEFAULT_AUTHORIZATION_HOURS)
 
 
+DEFAULT_SANDBOX_MAX_PROCESSES = 64
+DEFAULT_SANDBOX_MAX_DISK_MB = 256
+DEFAULT_SANDBOX_MAX_FILES = 2000
+DEFAULT_SANDBOX_MIN_FREE_MB = 1024
+
+
+def _positive_int(name: str, default: int) -> int:
+    """Entier lu dans l'environnement, jamais nul ni negatif.
+
+    Meme regle que les durees : une variable absente, nulle, negative ou
+    illisible retombe sur le defaut, pour qu'une valeur mal remplie ne puisse
+    pas lever un plafond par accident.
+    """
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def sandbox_max_processes() -> int:
+    """Processus (et fils) qu'une execution peut creer au plus (defaut 64)."""
+    return _positive_int("AI_COMMANDER_SANDBOX_MAX_PROCESSES", DEFAULT_SANDBOX_MAX_PROCESSES)
+
+
+def sandbox_max_disk_mb() -> int:
+    """Espace disque total ecrit par une execution, en Mo (defaut 256)."""
+    return _positive_int("AI_COMMANDER_SANDBOX_MAX_DISK_MB", DEFAULT_SANDBOX_MAX_DISK_MB)
+
+
+def sandbox_max_files() -> int:
+    """Nombre de fichiers qu'une execution peut creer au plus (defaut 2000)."""
+    return _positive_int("AI_COMMANDER_SANDBOX_MAX_FILES", DEFAULT_SANDBOX_MAX_FILES)
+
+
+def sandbox_min_free_mb() -> int:
+    """Espace libre a garder sur la machine, en Mo (defaut 1024).
+
+    En dessous, aucune execution ne demarre, et une execution en cours est
+    arretee : le disque de la machine ne se remplit pas par le bac a sable.
+    """
+    return _positive_int("AI_COMMANDER_SANDBOX_MIN_FREE_MB", DEFAULT_SANDBOX_MIN_FREE_MB)
+
+
 def prices_configured() -> bool:
     """Vrai seulement si les deux prix sont renseignes.
 
