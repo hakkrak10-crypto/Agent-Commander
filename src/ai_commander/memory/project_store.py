@@ -147,6 +147,16 @@ CREATE TABLE IF NOT EXISTS standing_grants (
 -- Prix par million de jetons, lus chez le fournisseur (catalogue de modeles) et caches ici
 -- avec leur date de recuperation. Aucune valeur n'est inventee : une ligne absente veut dire
 -- « prix inconnu », et 0 n'est jamais enregistre (0 = non renseigne, convention du depot).
+-- Modeles enregistres a la main : hors instantane, hors liste du fournisseur. Leurs prix et
+-- leur support des outils sont ceux que l'utilisateur declare ; NULL veut dire « non renseigne ».
+CREATE TABLE IF NOT EXISTS custom_models (
+    model_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'openrouter',
+    price_in REAL,
+    price_out REAL,
+    supports_tools INTEGER,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS model_prices (
     model_id TEXT PRIMARY KEY,
     provider TEXT NOT NULL DEFAULT '',
@@ -184,7 +194,7 @@ class ProjectStore:
         if "projects" not in names:
             return  # base neuve : rien a sauvegarder
         pending = not {"memory_items", "standing_grants", "chat_sessions", "chat_messages",
-                       "model_prices"} <= names
+                       "model_prices", "custom_models"} <= names
         if not pending and "projects" in names:
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(projects)")}
             pending = "budget" not in cols
@@ -268,6 +278,31 @@ class ProjectStore:
                 "INSERT INTO model_prices (model_id, provider, price_in, price_out, supports_tools,"
                 " fetched_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)", values)
         return len(values)
+
+    # ---- modeles enregistres a la main (hors instantane)
+    def add_custom_model(self, model_id: str, provider: str, price_in: float | None,
+                         price_out: float | None, supports_tools: bool | None) -> None:
+        """Enregistre ou met a jour un modele declare par l'utilisateur."""
+        self._exec(
+            "INSERT INTO custom_models (model_id, provider, price_in, price_out, supports_tools, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(model_id) DO UPDATE SET"
+            " provider = excluded.provider, price_in = excluded.price_in,"
+            " price_out = excluded.price_out, supports_tools = excluded.supports_tools",
+            (model_id, provider, price_in, price_out,
+             None if supports_tools is None else int(supports_tools), now_iso()),
+        )
+
+    def get_custom_model(self, model_id: str) -> dict | None:
+        r = self.conn.execute("SELECT * FROM custom_models WHERE model_id = ?", (model_id,)).fetchone()
+        return dict(r) if r else None
+
+    def list_custom_models(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM custom_models ORDER BY model_id")]
+
+    def delete_custom_model(self, model_id: str) -> bool:
+        cur = self.conn.execute("DELETE FROM custom_models WHERE model_id = ?", (model_id,))
+        self.conn.commit()
+        return cur.rowcount > 0
 
     def get_model_price(self, model_id: str) -> dict | None:
         r = self.conn.execute("SELECT * FROM model_prices WHERE model_id = ?", (model_id,)).fetchone()

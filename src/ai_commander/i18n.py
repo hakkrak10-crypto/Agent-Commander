@@ -749,8 +749,8 @@ CATALOG: dict[str, dict[str, str]] = {
               "تُطبَّق قبل كل نداء (« commander modeles-rafraichir <projet> »).",
     },
     "modele_outils_oui": {
-        "fr": "Appels d'outils : supportes (prix en cache).",
-        "en": "Tool calls: supported (cached prices).",
+        "fr": "Appels d'outils : supportes.",
+        "en": "Tool calls: supported.",
         "ar": "نداءات الأدوات: مدعومة (السعر المخزّن).",
     },
     "modele_outils_non": {
@@ -762,10 +762,12 @@ CATALOG: dict[str, dict[str, str]] = {
               "(معيار « outils »).",
     },
     "modele_outils_inconnu": {
-        "fr": "Appels d'outils : inconnu (aucun prix en cache). Recupere les prix avant de l'utiliser "
-              "la ou les outils sont necessaires.",
-        "en": "Tool calls: unknown (no cached price). Fetch the prices before using it where tools "
-              "are needed.",
+        "fr": "Appels d'outils : inconnu (ni declare, ni dans les prix en cache). Recupere les prix "
+              "(« commander modeles-rafraichir <projet> ») ou declare-le a l'enregistrement, avant "
+              "de l'utiliser la ou les outils sont necessaires.",
+        "en": "Tool calls: unknown (neither declared nor in the cached prices). Fetch the prices "
+              "(« commander modeles-rafraichir <project> ») or declare it when registering, before "
+              "using it where tools are needed.",
         "ar": "نداءات الأدوات: غير معروفة (لا سعر مخزّن). استرجع الأسعار قبل استخدامه حيث تلزم الأدوات.",
     },
     "modele_projet_ok": {
@@ -827,6 +829,53 @@ CATALOG: dict[str, dict[str, str]] = {
               "(« commander modeles-rafraichir <project> ») before using it on a task that needs tools.",
         "ar": "دعم نداءات الأدوات غير معروف للنموذج {modele}: لا سعر مخزّن. استرجعها "
               "(« commander modeles-rafraichir <projet> ») قبل استخدامه في مهمة تتطلب أدوات.",
+    },
+    "modele_ajoute": {
+        "fr": "Modele enregistre a la main : {modele} ({fournisseur}). Il est selectionnable et "
+              "appelable comme ceux de l'instantane.",
+        "en": "Model registered by hand: {modele} ({fournisseur}). It can be selected and called "
+              "like the snapshot ones.",
+        "ar": "سُجِّل النموذج يدوياً: {modele} ({fournisseur}). يمكن اختياره واستدعاؤه كالنماذج الأخرى.",
+    },
+    "modele_retire": {
+        "fr": "Modele enregistre retire : {modele}. Un choix qui le visait ne resout plus et sera "
+              "refuse au lancement.",
+        "en": "Registered model removed: {modele}. A selection pointing at it no longer resolves and "
+              "will be refused at launch.",
+        "ar": "أُزيل النموذج المسجَّل: {modele}. الاختيار الذي يشير إليه لن يُحلّ وسيُرفض عند الإطلاق.",
+    },
+    "modele_prix_enregistre": {
+        "fr": "Prix : {entree} / {sortie} par million de jetons (declares a la main le {date}).",
+        "en": "Price: {entree} / {sortie} per million tokens (declared by hand on {date}).",
+        "ar": "السعر: {entree} / {sortie} لكل مليون رمز (مُعلَنة يدوياً في {date}).",
+    },
+    "modeles_enregistres_entete": {
+        "fr": "  Enregistres a la main (hors instantane) :",
+        "en": "  Registered by hand (outside the snapshot):",
+        "ar": "  مسجَّلة يدوياً (خارج النسخة):",
+    },
+    "err_modele_deja_instantane": {
+        "fr": "{modele} est deja dans l'instantane : il n'y a rien a enregistrer. Ses prix se "
+              "recuperent avec « commander modeles-rafraichir <projet> ».",
+        "en": "{modele} is already in the snapshot: nothing to register. Its prices come from "
+              "« commander modeles-rafraichir <project> ».",
+        "ar": "{modele} موجود في النسخة: لا شيء لتسجيله. تُسترجَع أسعاره بـ "
+              "« commander modeles-rafraichir <projet> ».",
+    },
+    "err_prix_incomplet": {
+        "fr": "Donne les deux prix (entree et sortie, par million de jetons), ou aucun des deux.",
+        "en": "Give both prices (input and output, per million tokens), or neither.",
+        "ar": "أعطِ السعرين (الإدخال والإخراج لكل مليون رمز)، أو لا شيء.",
+    },
+    "err_modele_absent": {
+        "fr": "Aucun modele enregistre a la main sous le nom {modele}.",
+        "en": "No model registered by hand under the name {modele}.",
+        "ar": "لا نموذج مسجَّل يدوياً بهذا الاسم {modele}.",
+    },
+    "err_outils_contradictoires": {
+        "fr": "Choisis --outils ou --sans-outils, pas les deux.",
+        "en": "Choose --outils or --sans-outils, not both.",
+        "ar": "اختر --outils أو --sans-outils، وليس الاثنين.",
     },
     "err_modele_inconnu": {
         "fr": "Modele inconnu : {modele}. Proches : {proches} (voir « commander modeles »).",

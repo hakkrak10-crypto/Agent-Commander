@@ -95,7 +95,7 @@ Le code :
     |   `-- settings.py                lecture de .env et des variables d'environnement
     `-- interfaces/                    les points d'entree
         |-- cli/                       la ligne de commande
-        |   |-- main.py                la commande « commander » et ses 65 sous-commandes
+        |   |-- main.py                la commande « commander » et ses 67 sous-commandes
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
@@ -226,6 +226,16 @@ Le choix le plus precis gagne, et rien d'autre ne decide :
 Deux taches d'un meme projet peuvent donc partir sur deux modeles differents. `--aucun` retire un
 choix et fait retomber sur le suivant. Sans aucun choix, `AI_COMMANDER_PROVIDER` reprend la main :
 Anthropic et Gemini fonctionnent exactement comme avant.
+
+Un modele absent de l'instantane s'enregistre a la main, avec ce que tu sais de lui :
+
+    commander modele-ajouter mon-fournisseur/mon-modele --prix-entree 0.5 --prix-sortie 1.5 --outils
+    commander modele-retirer mon-fournisseur/mon-modele
+
+Les prix et le support des outils sont facultatifs : sans prix, le modele reste a cout inconnu et la
+regle s'applique ; sans support declare, il est « inconnu » et refuse sur une tache qui exige des
+outils. Il est marque comme enregistre a la main, distinct de l'instantane, et se choisit comme les
+autres. Un fournisseur sans client ici est refuse, et un identifiant deja dans l'instantane aussi.
 
 Le cout se calcule avec les prix en cache de ce modele. Un modele sans prix en cache n'emprunte pas
 ceux de `.env` (ils decrivent un autre fournisseur) : son cout est inconnu, la regle du cout
@@ -605,6 +615,8 @@ Modeles et prix :
 | `modele-projet <projet> <id> [--aucun] [--outils]` | modele d'un projet : les taches sans choix propre l'utilisent |
 | `modele-tache <tache> <id> [--aucun] [--outils]` | modele d'une tache : il l'emporte sur le projet |
 | `modele-effectif --projet <id> \| --tache <id>` | modele qui s'applique, sa portee, ses prix et son support des outils |
+| `modele-ajouter <id> [--fournisseur] [--prix-entree] [--prix-sortie] [--outils\|--sans-outils]` | enregistre a la main un modele hors instantane |
+| `modele-retirer <id>` | retire un modele enregistre a la main |
 | `modeles-prix [--modele <id>] [--tous]` | prix en cache (par million de jetons) et leur date de recuperation |
 | `modeles-rafraichir <projet>` | lit les prix chez OpenRouter et les met en cache (permission `acceder_web`, lecture explicite) |
 

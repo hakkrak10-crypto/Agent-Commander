@@ -361,6 +361,72 @@ class BudgetTests(Base):
         self.assertEqual(self.modeles_envoyes(), ["z-ai/glm-5.3"])
 
 
+class ModelesEnregistresTests(Base):
+    """Un modele declare a la main se choisit et s'appelle comme ceux de l'instantane."""
+
+    def test_un_modele_enregistre_se_choisit_et_s_appelle(self):
+        ligne = mc.register(self.store, "mon-fournisseur/mon-modele", "openrouter", 0.5, 1.5, True)
+        self.assertEqual((ligne["model_id"], ligne["provider"]), ("mon-fournisseur/mon-modele", "openrouter"))
+        self.assertIn("mon-fournisseur/mon-modele", render_models(SimpleNamespace(store=self.store)))
+        self.assertIn(i18n.t("modeles_enregistres_entete").strip(),
+                      render_models(SimpleNamespace(store=self.store)))
+
+        self.cmd.choose_model_for_task(self.tache("enregistre"), "mon-fournisseur/mon-modele")
+        self.envoyer(1)
+        self.assertEqual(self.modeles_envoyes(), ["mon-fournisseur/mon-modele"])
+        self.assertAlmostEqual(self.cmd.total_spent(self.p.id), estimate_cost(100, 20, (0.5, 1.5)))
+
+    def test_le_retrait_rend_l_identifiant_inconnu(self):
+        mc.register(self.store, "mon-fournisseur/mon-modele", "openrouter", 0.5, 1.5, True)
+        self.assertTrue(mc.unregister(self.store, "mon-fournisseur/mon-modele"))
+        self.assertFalse(mc.unregister(self.store, "mon-fournisseur/mon-modele"))
+        with self.assertRaises(mc.CatalogError):
+            mc.select(self.store, "mon-fournisseur/mon-modele")
+
+    def test_un_modele_enregistre_sans_prix_reste_a_cout_inconnu(self):
+        mc.register(self.store, "mon-fournisseur/sans-prix", "openrouter", None, None, None)
+        self.cmd.choose_model_for_task(self.tache("sans prix"), "mon-fournisseur/sans-prix")
+        with self.assertRaises(CostUnknown):
+            self.envoyer(1)
+        self.assertEqual(self.counter["n"], 0)
+        demande = [a for a in self.store.list_authorizations(self.p.id) if a.action == "cout_inconnu"]
+        self.cmd.decide_authorization(demande[0].id, True)
+        self.envoyer(1)
+        self.assertEqual(self.modeles_envoyes(), ["mon-fournisseur/sans-prix"])
+        usage = self.store.usage_by_producer(self.p.id)[0]
+        self.assertEqual((usage["couts_inconnus"], usage["cout"]), (1, 0.0))
+
+    def test_un_fournisseur_sans_client_est_refuse_a_l_enregistrement(self):
+        with self.assertRaises(mc.CatalogError) as ctx:
+            mc.register(self.store, "mon-fournisseur/mon-modele", "nous", 1.0, 2.0, None)
+        self.assertIn("OpenRouter", str(ctx.exception))
+        self.assertEqual(mc.registered(self.store), [])
+
+    def test_un_identifiant_de_l_instantane_n_est_pas_a_enregistrer(self):
+        with self.assertRaises(mc.CatalogError):
+            mc.register(self.store, "z-ai/glm-5.3", "openrouter", 1.0, 2.0, None)
+
+    def test_un_seul_prix_est_refuse(self):
+        with self.assertRaises(mc.CatalogError):
+            mc.register(self.store, "mon-fournisseur/mon-modele", "openrouter", 1.0, None, None)
+        self.assertEqual(mc.registered(self.store), [])
+
+    def test_les_outils_declares_decident_du_refus(self):
+        mc.register(self.store, "mon-fournisseur/sans-outils", "openrouter", 1.0, 2.0, False)
+        self.cmd.choose_model_for_task(self.tache("avec outils", "outils"), "mon-fournisseur/sans-outils")
+        with self.assertRaises(mc.CatalogError):
+            self.envoyer(1)
+        self.assertEqual(self.counter["n"], 0)
+
+    def test_le_retrait_du_modele_choisi_est_refuse_au_lancement(self):
+        mc.register(self.store, "mon-fournisseur/mon-modele", "openrouter", 1.0, 2.0, True)
+        task = self.tache("retire")
+        self.cmd.choose_model_for_task(task, "mon-fournisseur/mon-modele")
+        mc.unregister(self.store, "mon-fournisseur/mon-modele")
+        with self.assertRaises(mc.CatalogError):
+            self.envoyer(task)
+
+
 class AffichageTests(Base):
     def test_le_modele_effectif_dit_d_ou_il_vient(self):
         self.cache_prices([self.prix("z-ai/glm-5.3")])

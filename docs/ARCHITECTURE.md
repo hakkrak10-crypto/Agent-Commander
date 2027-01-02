@@ -52,6 +52,11 @@
   est verifie sur une borne haute (entree estimee au nombre de mots du brief et des criteres,
   sortie au plafond `LLMProducer.MAX_TOKENS`), calculee avec les prix du modele resolu : un modele
   cher sur un petit budget est refuse sans appel, comme pour la discussion et la planification.
+- Modeles enregistres a la main : hors instantane et hors liste du fournisseur, dans la table
+  `custom_models` (identifiant, fournisseur, prix facultatifs, support des outils facultatif).
+  `modele-ajouter` / `modele-retirer`. Leurs prix declares passent avant ceux recuperes pour ce
+  modele ; sans prix ils restent a cout inconnu, et sans support declare les outils sont « inconnus ».
+  Un fournisseur sans client est refuse, comme un identifiant deja present dans l'instantane.
 - Catalogue de modeles : la liste vient d'un instantane MIT du depot hermes-agent
   (`integrations/model-catalog.json`), date et jamais mis a jour tout seul ; les prix viennent de
   l'API OpenRouter, lus par la passerelle web (permission `acceder_web`) sur demande explicite, et

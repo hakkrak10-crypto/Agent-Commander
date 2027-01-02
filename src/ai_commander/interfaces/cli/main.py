@@ -111,6 +111,14 @@ def build_parser() -> argparse.ArgumentParser:
         ("--outils", {"action": "store_true", "help": "exiger le support des appels d'outils"}))
     add("modele-effectif", "Modele qui s'applique a un projet ou a une tache, et d'ou il vient",
         ("--projet", {"type": int, "default": None}), ("--tache", {"type": int, "default": None}))
+    add("modele-ajouter", "Enregistrer un modele a la main (hors instantane), avec ses prix et ses outils",
+        ("modele", {}),
+        ("--fournisseur", {"default": "openrouter", "help": "fournisseur du modele (openrouter par defaut)"}),
+        ("--prix-entree", {"type": float, "default": None, "help": "prix d'entree par million de jetons"}),
+        ("--prix-sortie", {"type": float, "default": None, "help": "prix de sortie par million de jetons"}),
+        ("--outils", {"action": "store_true", "help": "le modele supporte les appels d'outils"}),
+        ("--sans-outils", {"action": "store_true", "help": "le modele ne les supporte pas"}))
+    add("modele-retirer", "Retirer un modele enregistre a la main", ("modele", {}))
     add("modeles-prix", "Prix en cache (par million de jetons) et leur date de recuperation",
         ("--modele", {"default": None, "help": "afficher un modele precis"}),
         ("--tous", {"action": "store_true", "help": "tous les modeles en cache"}))
@@ -355,9 +363,13 @@ def render_selection(ctx: Context, project_id: int | None = None,
     portee, provider, model_id = found
     lignes = [i18n.t("modele_effectif_titre", portee=i18n.t(PORTEE_KEYS.get(portee, portee)),
                      modele=model_id, fournisseur=provider)]
-    row = ctx.store.get_model_price(model_id)
     prices = model_catalog.prices_for(ctx.store, model_id)
-    if row and prices:
+    row = ctx.store.get_model_price(model_id)
+    declared = ctx.store.get_custom_model(model_id)
+    if prices and declared is not None:
+        lignes.append(i18n.t("modele_prix_enregistre", entree=f"{prices[0]:g}",
+                             sortie=f"{prices[1]:g}", date=declared["created_at"][:10]))
+    elif prices and row:
         lignes.append(i18n.t("modele_prix_catalogue", entree=f"{prices[0]:g}", sortie=f"{prices[1]:g}",
                              date=row["fetched_at"][:10]))
     else:
@@ -398,6 +410,20 @@ def render_models(ctx: Context, fournisseur: str | None = None, outils: bool = F
                 if row["supports_tools"]:
                     marques += i18n.t("modeles_marque_outils")
             lignes.append(i18n.t("modeles_ligne", id=entry.id, marques=marques))
+    enregistres = model_catalog.registered(ctx.store)
+    if outils:
+        enregistres = [r for r in enregistres
+                       if model_catalog.tools_support(ctx.store, r["model_id"]) is True]
+    if enregistres:
+        lignes.append(i18n.t("modeles_enregistres_entete"))
+        for ligne in enregistres:
+            marques = i18n.t("modeles_marque_choisi") if ligne["model_id"] == chosen else ""
+            if ligne["price_in"] and ligne["price_out"]:
+                marques += i18n.t("modeles_marque_prix", entree=f"{ligne['price_in']:g}",
+                                  sortie=f"{ligne['price_out']:g}", date=ligne["created_at"][:10])
+            if ligne["supports_tools"]:
+                marques += i18n.t("modeles_marque_outils")
+            lignes.append(i18n.t("modeles_ligne", id=ligne["model_id"], marques=marques))
     lignes += render_selection(ctx)
     return "\n".join(lignes)
 
@@ -591,6 +617,21 @@ def run(args: argparse.Namespace, ctx: Context) -> None:
             print(i18n.t("modele_tache_ok", tache=args.task_id, modele=modele, fournisseur=fournisseur))
         else:
             raise ValueError(i18n.t("err_modele_manquant"))
+    elif cmd == "modele-ajouter":
+        if args.outils and args.sans_outils:
+            raise ValueError(i18n.t("err_outils_contradictoires"))
+        outils = True if args.outils else (False if args.sans_outils else None)
+        ligne = model_catalog.register(store, args.modele, args.fournisseur,
+                                       args.prix_entree, args.prix_sortie, outils)
+        print(i18n.t("modele_ajoute", modele=ligne["model_id"], fournisseur=ligne["provider"]))
+        if ligne["price_in"] is None:
+            print(i18n.t("modele_prix_aucun"))
+        print(i18n.t("modeles_routage"))
+    elif cmd == "modele-retirer":
+        if model_catalog.unregister(store, args.modele):
+            print(i18n.t("modele_retire", modele=args.modele))
+        else:
+            raise ValueError(i18n.t("err_modele_absent", modele=args.modele))
     elif cmd == "modele-effectif":
         if args.projet is None and args.tache is None:
             raise ValueError(i18n.t("err_modele_cible"))

@@ -187,6 +187,81 @@ def clear_selection(store) -> None:
     store.delete_setting(SELECTED_KEY)
 
 
+# ---- modeles enregistres a la main
+def registered(store) -> list[dict]:
+    """Modeles declares par l'utilisateur, hors instantane, tries par identifiant."""
+    return store.list_custom_models()
+
+
+def registered_ids(store) -> list[str]:
+    return [row["model_id"] for row in registered(store)]
+
+
+def register(store, model_id: str, provider: str = PRICE_PROVIDER,
+             price_in: float | None = None, price_out: float | None = None,
+             supports_tools: bool | None = None) -> dict:
+    """Enregistre un modele a la main : identifiant, fournisseur, prix et outils facultatifs.
+
+    Un fournisseur sans client ici est refuse (aucun appel ne pourrait partir). Un identifiant
+    deja present dans l'instantane est refuse aussi : il s'y trouve deja, avec ses prix reels.
+    Un prix a 0 n'est pas un prix : il compte comme « non renseigne ».
+    """
+    cleaned = (model_id or "").strip()
+    if not cleaned:
+        raise CatalogError(i18n.t("err_modele_inconnu", modele=i18n.t("liste_vide"),
+                                  proches=i18n.t("liste_vide")))
+    provider = (provider or PRICE_PROVIDER).strip().lower()
+    ensure_callable(provider, cleaned)
+    if load_catalog().find(cleaned) is not None:
+        raise CatalogError(i18n.t("err_modele_deja_instantane", modele=cleaned))
+    if (price_in is None) != (price_out is None):
+        raise CatalogError(i18n.t("err_prix_incomplet"))
+    entree = _per_million_declared(price_in)
+    sortie = _per_million_declared(price_out)
+    store.add_custom_model(cleaned, provider, entree, sortie, supports_tools)
+    return store.get_custom_model(cleaned)
+
+
+def unregister(store, model_id: str) -> bool:
+    return store.delete_custom_model((model_id or "").strip())
+
+
+def _per_million_declared(value) -> float | None:
+    """Prix declare par l'utilisateur : positif, sinon « non renseigne » (0 n'est pas un prix)."""
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise CatalogError(i18n.t("err_prix_incomplet")) from exc
+    return number if number > 0 else None
+
+
+def resolve_known(store, model_id: str, catalog: Catalog | None = None) -> tuple[str, str]:
+    """(fournisseur, identifiant) pour un modele de l'instantane OU enregistre a la main."""
+    cleaned = (model_id or "").strip()
+    custom = store.get_custom_model(cleaned) if cleaned else None
+    if custom is not None:
+        return custom["provider"], custom["model_id"]
+    cat = catalog or load_catalog()
+    found = cat.find(cleaned) if cleaned else None
+    if found is not None:
+        return found[0], found[1].id
+    proches = suggestions(cleaned, list(dict.fromkeys(cat.ids() + registered_ids(store))))
+    raise CatalogError(i18n.t("err_modele_inconnu", modele=cleaned or i18n.t("liste_vide"),
+                              proches=", ".join(proches) or i18n.t("liste_vide")))
+
+
+def declared_prices(store, model_id: str) -> tuple[float, float] | None:
+    """Prix declares a la main pour ce modele, ou None."""
+    row = store.get_custom_model(model_id)
+    if row is None or row["price_in"] is None or row["price_out"] is None:
+        return None
+    if row["price_in"] <= 0 or row["price_out"] <= 0:
+        return None
+    return float(row["price_in"]), float(row["price_out"])
+
+
 # ---- choix par tache et par projet
 def selected_for_project(store, project_id: int) -> tuple[str, str] | None:
     raw = store.get_setting(PROJECT_KEY.format(id=project_id))
@@ -229,10 +304,10 @@ def clear_for_task(store, task_id: int) -> None:
 
 def _select_checked(store, model_id: str, catalog: Catalog | None,
                     require_tools: bool) -> tuple[str, ModelEntry]:
-    provider, entry = resolve(model_id, catalog)
+    provider, identifiant = resolve_known(store, model_id, catalog)
     if require_tools:
-        ensure_tools_supported(store, entry.id)
-    return provider, entry
+        ensure_tools_supported(store, identifiant)
+    return provider, ModelEntry(identifiant)
 
 
 def resolve_for(store, project_id: int | None = None,
@@ -245,17 +320,17 @@ def resolve_for(store, project_id: int | None = None,
     if task_id is not None:
         found = selected_for_task(store, task_id)
         if found is not None:
-            provider, entry = resolve(found[1])
-            return "tache", provider, entry.id
+            provider, identifiant = resolve_known(store, found[1])
+            return "tache", provider, identifiant
     if project_id is not None:
         found = selected_for_project(store, project_id)
         if found is not None:
-            provider, entry = resolve(found[1])
-            return "projet", provider, entry.id
+            provider, identifiant = resolve_known(store, found[1])
+            return "projet", provider, identifiant
     found = selected(store)
     if found is not None:
-        provider, entry = resolve(found[1])
-        return "choix", provider, entry.id
+        provider, identifiant = resolve_known(store, found[1])
+        return "choix", provider, identifiant
     return None
 
 
@@ -268,7 +343,10 @@ def ensure_callable(provider: str, model_id: str) -> None:
 
 
 def tools_support(store, model_id: str) -> bool | None:
-    """Support des appels d'outils : True/False si les prix sont en cache, None si inconnu."""
+    """Support des appels d'outils : declare, sinon lu dans les prix en cache, sinon inconnu."""
+    custom = store.get_custom_model(model_id)
+    if custom is not None and custom["supports_tools"] is not None:
+        return bool(custom["supports_tools"])
     row = store.get_model_price(model_id)
     if row is None:
         return None
@@ -349,7 +427,14 @@ def refresh_prices(store, web, project_id: int, url: str = OPENROUTER_MODELS_URL
 
 # ---- ce que le calcul de cout utilise
 def prices_for(store, model_id: str) -> tuple[float, float] | None:
-    """(entree, sortie) par million pour ce modele, ou None si aucun prix utilisable."""
+    """(entree, sortie) par million pour ce modele, ou None si aucun prix utilisable.
+
+    Les prix declares a la main pour un modele enregistre passent avant ceux du fournisseur :
+    c'est la declaration de l'utilisateur qui fait foi pour son modele.
+    """
+    declared = declared_prices(store, model_id)
+    if declared is not None:
+        return declared
     row = store.get_model_price(model_id)
     if row and row["price_in"] > 0 and row["price_out"] > 0:
         return float(row["price_in"]), float(row["price_out"])
