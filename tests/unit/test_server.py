@@ -15,7 +15,7 @@ from ai_commander.interfaces.server.app import (
     MAX_UPLOAD_BYTES, DocumentStore, ServerError, answer_question,
     make_server, sanitize_filename)
 
-ORBIS = Path(__file__).resolve().parents[3] / "ORBIS300_guide_test.pdf"
+ORBIS = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "ORBIS300_guide_test.pdf"
 
 
 def fake_producer(system, user):
