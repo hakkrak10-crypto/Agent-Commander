@@ -1,0 +1,56 @@
+v0.14 (2027-01-02) — la production branchee, les couts verrouilles, les autorisations bornees.
+
+Quatre chantiers, un commit par chantier, tests verts a chaque etape (305 tests).
+
+1. `commander thumbnail` et `commander clip`.
+   Les modules savaient briefr, choisir le producteur selon sa capacite REELLE et
+   verifier un livrable ; aucune commande ne les appelait. Le chainon existe :
+   choix dans le registre du module, depot dans `data/muse-work/mission-<n>/`,
+   attente du marqueur DONE, verification, verdict avec raisons.
+   Trois issues honnetes : accepte, refuse (avec CORRECTION.md), ou attente (aucun
+   verdict invente, la mission se reprend avec `--mission`). Les producteurs sans
+   API (Google Flow, Kaggle) recoivent un brief pret a coller. Kiro n'est jamais
+   choisi pour une image ou un clip : code seulement.
+   Lecon : brancher un module existant vaut mieux que le reecrire. Ce qui manquait
+   n'etait pas la logique, c'etait la commande et l'attente du livrable.
+
+2. Le budget verifie avant de depenser.
+   Il n'etait controle qu'a l'envoi d'une mission : la planification et la
+   discussion partaient sans verification, alors que ce sont les premieres
+   depenses. Un seul controle (`Commander.ensure_budget`) s'applique desormais
+   avant chaque depense, avec une borne haute (entree estimee au nombre de mots,
+   sortie au plafond demande) : il peut refuser un appel qui aurait coute moins,
+   jamais laisser passer un appel qui depasse. Le cout par mission est lisible
+   (`commander cost`), et ce qui n'appartient a aucune mission est liste a part.
+   Lecon : une regle qui ne s'applique qu'a un seul point d'entree n'est pas une
+   regle, c'est un trou avec une exception.
+
+3. Autorisations bornees, visibles, revocables.
+   Une seule approbation valait autorisation permanente : le README promettait
+   deja le contraire. Une approbation couvre maintenant
+   `AI_COMMANDER_AUTH_APPROVAL_HOURS` heures (24 par defaut), puis il faut la
+   redonner. Un refus ne se perime pas. `auth-list` montre l'etat reel (active,
+   expiree, refusee, en_attente, revoquee) et la date d'expiration,
+   `auth-revoke` retire une autorisation sans effacer son histoire. Les
+   autorisations permanentes gardent `max_uses` et recoivent une duree
+   facultative (`--hours`). Revocation = retrait de la decision, pas un refus :
+   le defaut s'applique, et une approbation plus ancienne ne ressuscite pas.
+   Lecon : une promesse du README qui n'est pas dans le code est un mensonge
+   poli. C'est le code qui doit suivre, pas la phrase.
+
+4. Tests et version.
+   La fixture PDF ORBIS300 etait cherchee HORS du depot (`parents[3]`) : deux
+   tests verts sur la machine d'origine, rouges partout ailleurs. Elle vit
+   maintenant dans `tests/fixtures/`, avec son generateur et sa provenance
+   ecrite. L'instabilite de `test_corps_invalide_et_trop_gros` (le client prenait
+   un BrokenPipe quand le serveur refusait un corps trop gros) est corrigee dans
+   l'outil de test : on lit la reponse deja partie au lieu de tomber sur la
+   course. Une seule version partout (`ai_commander.__version__`, reprise par
+   pyproject, les deux serveurs, le README et la doc, verifiee par un test), et
+   une CI Python (3.12, pypdf, pillow, poppler) qui couvre la suite, pas
+   seulement l'APK.
+
+Ce que la v0.14 ne fait pas : aucun thumbnail ni clip reel n'a ete produit (Muse
+n'est pas branche ici), l'i18n des sorties de production reste a faire (decision
+de l'utilisateur), et l'etat des autorisations n'est pas encore affiche dans
+l'API ni dans l'app — le coeur, lui, les borne.

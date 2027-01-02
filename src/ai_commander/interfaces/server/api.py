@@ -26,6 +26,7 @@ Deux pieges du code, traites ici :
 - sqlite3 n'est pas partage entre fils : chaque requete et chaque job ouvrent
   leur propre connexion, refermee aussitot.
 """
+from ai_commander import __version__
 import argparse
 import json
 import os
@@ -58,7 +59,7 @@ from . import serializers
 from .auth import TokenStore
 from .jobs import JobStore, JobWorker
 
-VERSION = "0.13"
+VERSION = __version__   # une seule version pour tout le projet (ai_commander/__init__.py)
 API_PREFIX = "/api/v1"
 HOST = "127.0.0.1"                  # boucle locale : le proxy public est devant
 DEFAULT_PORT = 8770

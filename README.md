@@ -1,4 +1,4 @@
-# AI COMMANDER - v0.13
+# AI COMMANDER - v0.14
 
 Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque standard (SQLite, urllib), avec une seule dependance externe : pypdf (lecture PDF).
 
@@ -10,7 +10,9 @@ Agent de gestion de projets et de production IA. Python 3.12 + bibliotheque stan
 
 ## Verifier
 
-    uv run python -m unittest discover -s tests -t . -v      # 232 tests
+    uv run python -m unittest discover -s tests -t . -v      # 310 tests
+    # tests seulement : pillow (images des tests) et poppler-utils (pdftotext) ;
+    # la CI les installe, voir .github/workflows/python-tests.yml
     uv run commander demo                                    # chaine complete sans cle API
 
 ## Arborescence du projet
@@ -24,13 +26,13 @@ Le depot, a la racine :
     |-- .env.example                         modele de configuration (cles, modele, prix, chemins)
     |-- .gitignore                           ce qui ne doit pas etre pousse (.env, base, dossier d'execution)
     |-- LICENSE                              licence du depot
-    |-- NOTES-v0.4.txt ... NOTES-v0.13.txt   notes de version : ce qui a ete appris a chaque etape
+    |-- NOTES-v0.4.txt ... NOTES-v0.14.txt   notes de version : ce qui a ete appris a chaque etape
     |-- docs/                                la documentation longue
     |   |-- ARCHITECTURE.md                  correspondance besoin -> code, regles, limites connues
-    |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.13
+    |   |-- ROADMAP.md                       ce qui reste a faire apres la v0.14
     |   |-- SERVEUR.md                       serveur de test local : lancement, API JSON, limites
-    |   `-- API-HTTP.md                      API HTTP v0.13 : jeton, proxy public, page mobile
-    |-- android/                             application Android v0.13 : file de validation, APK par GitHub Actions
+    |   `-- API-HTTP.md                      API HTTP v0.14 : jeton, proxy public, page mobile
+    |-- android/                             application Android v0.14 : file de validation, APK par GitHub Actions
     |-- scripts/                             reserve (vide, un .gitkeep)
     |-- data/                                donnees locales : base SQLite, dossier d'execution, travaux des producteurs
     |-- src/ai_commander/                    le code (detail ci-dessous)
@@ -84,7 +86,7 @@ Le code :
         |   `-- demo.py                chaine complete sans cle API (LLM factice, validations simulees)
         `-- server/                    le serveur de test local et l'API HTTP
             |-- app.py                 http.server sur 127.0.0.1 : documents PDF, questions, citations verifiees
-            |-- api.py                 API HTTP v0.13 : routes JSON, jeton, jobs (docs/API-HTTP.md)
+            |-- api.py                 API HTTP v0.14 : routes JSON, jeton, jobs (docs/API-HTTP.md)
             |-- auth.py                jetons haches, scopes read / run
             |-- jobs.py                file de travaux, worker unique, cle d'idempotence
             |-- serializers.py         objets du coeur -> JSON
@@ -98,6 +100,7 @@ Les tests :
     |-- unit/                        le detail de chaque module (plan, evaluation, memoire, sandbox, serveur...)
     |-- integration/                 flux complets (apprentissage et memoire)
     |-- safety/                      garde-fous : arret, permissions, isolation du contexte emotionnel
+    |-- fixtures/                    documents de test (guide ORBIS-300, provenance ecrite)
     `-- end_to_end/                  le demonstrateur de bout en bout
 
 `data/` ne contient que des donnees locales : la base SQLite (`data/commander.db`, ignoree par git), le dossier d'execution des commandes (`data/workspace/`, ignore aussi) et les traces des missions reelles deja menees (thumbnail, clip, document du serveur).

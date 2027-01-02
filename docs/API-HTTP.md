@@ -1,4 +1,4 @@
-# AI COMMANDER — API HTTP et page mobile (v0.13)
+# AI COMMANDER — API HTTP et page mobile (v0.14)
 
 ## Ce que c'est
 

@@ -23,12 +23,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from ai_commander import __version__
+
 from ...integrations.llm import FakeLLM, GeminiClient, LLMError
 from ...knowledge.fiche import norm, scan_injection, verify_fiche
 from ...knowledge.images import visual_inventory
 from ...knowledge.pdf_reader import PdfReadError, read_pdf, split_document
 
-VERSION = "0.9"
+VERSION = __version__   # une seule version pour tout le projet (ai_commander/__init__.py)
 HOST = "127.0.0.1"                 # local uniquement, jamais 0.0.0.0
 DEFAULT_PORT = 8765
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024    # 20 Mio, limite claire et affichee

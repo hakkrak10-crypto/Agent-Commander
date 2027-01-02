@@ -9,7 +9,7 @@ from ai_commander.knowledge.external_tools import (
 )
 from ai_commander.knowledge.pdf_reader import PdfDocument, PdfPage
 
-ORBIS = Path(__file__).resolve().parents[3] / "ORBIS300_guide_test.pdf"
+ORBIS = Path(__file__).resolve().parents[1] / "fixtures" / "ORBIS300_guide_test.pdf"
 
 
 def fake_doc(pages_text, warnings=None):
@@ -56,6 +56,7 @@ class TestAppelGere(unittest.TestCase):
         self.assertTrue(result.fallback)
         self.assertIn("repli", result.error)
 
+    @unittest.skipUnless(ORBIS.is_file(), "fixture PDF absente (tests/fixtures)")
     def test_timeout_repli_sans_crash(self):
         reg = default_registry()
         reg.discover()
@@ -70,6 +71,7 @@ class TestAppelGere(unittest.TestCase):
         self.assertTrue(result.fallback)
         self.assertIn("timeout", result.error)
 
+    @unittest.skipUnless(ORBIS.is_file(), "fixture PDF absente (tests/fixtures)")
     def test_appel_reel_orbis(self):
         reg = default_registry()
         reg.discover()

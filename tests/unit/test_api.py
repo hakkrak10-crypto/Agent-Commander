@@ -70,7 +70,13 @@ class ApiTestBase(unittest.TestCase):
             data = corps if isinstance(corps, bytes) else json.dumps(corps).encode()
             entetes.setdefault("Content-Type", "application/json")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
-        conn.request(methode, chemin, body=data, headers=entetes)
+        try:
+            conn.request(methode, chemin, body=data, headers=entetes)
+        except (BrokenPipeError, ConnectionResetError):
+            # Le serveur a refuse le corps (413) et ferme avant la fin de l'envoi :
+            # la reponse est deja partie, on la lit au lieu de tomber sur une
+            # course entre l'ecriture du client et la fermeture du serveur.
+            pass
         reponse = conn.getresponse()
         brut = reponse.read()
         entetes_reponse = dict(reponse.getheaders())
